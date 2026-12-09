@@ -2,9 +2,9 @@ class_name NPCEntity
 extends Node3D
 
 var npc_id: String = "kafra"
-var npc_name: String = "Kafra Staff"
+var npc_name: String = "Guild Steward"
 var role: String = "kafra"
-var sprite: HD2DSprite
+var sprite: RiggedCharacter3D
 
 
 func setup(data: Dictionary) -> void:
@@ -13,15 +13,22 @@ func setup(data: Dictionary) -> void:
 	role = str(data["role"])
 	position = data["pos"]
 
-	sprite = HD2DSprite.new()
-	var base := "res://assets/sprites/npcs/%s" % npc_id
-	sprite.setup(base + ".png", base + "_normal.png", 4, 8, 2.2)
+	sprite = RiggedCharacter3D.new()
+	match role:
+		"kafra":
+			sprite.setup_glb("res://assets/models3d/characters/Mage.glb", 0.92, "mage", Color(0.86, 0.94, 1.0))
+		"refine", "blacksmith":
+			sprite.setup_glb("res://assets/models3d/characters/Barbarian.glb", 1.02, "melee", Color(1.0, 0.92, 0.86))
+		"shop", "merchant":
+			sprite.setup_glb("res://assets/models3d/characters/Rogue.glb", 0.92, "melee", Color(1.0, 0.96, 0.88))
+		_:
+			sprite.setup_glb("res://assets/models3d/characters/Knight.glb", 1.02, "melee", Color(1.0, 0.95, 0.85))
 	sprite.facing_vec = Vector3(0, 0, 1)
 	add_child(sprite)
 
 	var lbl := Label3D.new()
 	lbl.text = npc_name
-	lbl.position = Vector3(0, 2.65, 0)
+	lbl.position = Vector3(0, 2.75, 0)
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	lbl.font_size = 34
 	lbl.pixel_size = 0.0085
@@ -31,7 +38,7 @@ func setup(data: Dictionary) -> void:
 
 	var badge := Label3D.new()
 	badge.text = "[Click to Talk]"
-	badge.position = Vector3(0, 2.26, 0)
+	badge.position = Vector3(0, 2.38, 0)
 	badge.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	badge.font_size = 24
 	badge.pixel_size = 0.008

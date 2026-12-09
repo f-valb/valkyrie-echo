@@ -12,6 +12,7 @@ var bar_jexp: ProgressBar
 var lbl_zeny: Label
 var lbl_zone: Label
 var log_box: RichTextLabel
+var cheat_input: LineEdit
 var hotbar_btns: Array[Button] = []
 var minimap_ctrl: Control
 
@@ -21,6 +22,8 @@ var win_inv: PanelContainer
 var win_equip: PanelContainer
 var win_skills: PanelContainer
 var win_npc: PanelContainer
+var win_cheats: PanelContainer
+var win_pets: PanelContainer
 
 var stats_vbox: VBoxContainer
 var inv_vbox: VBoxContainer
@@ -28,6 +31,8 @@ var equip_vbox: VBoxContainer
 var skills_vbox: VBoxContainer
 var npc_title: Label
 var npc_vbox: VBoxContainer
+var cheats_vbox: VBoxContainer
+var pets_vbox: VBoxContainer
 
 
 func _make_panel_style(bg: Color = Color(0.08, 0.10, 0.16, 0.90), border: Color = Color(0.78, 0.66, 0.40, 0.95)) -> StyleBoxFlat:
@@ -61,20 +66,38 @@ func _ready() -> void:
 
 	GameState.stats_changed.connect(_refresh_all)
 	GameState.inventory_changed.connect(_refresh_all)
+	GameState.pets_changed.connect(_refresh_all)
+	GameState.outfit_changed.connect(_refresh_all)
 	GameState.log_message.connect(_append_log)
 	_refresh_all()
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_F12:
+			_toggle_win(win_cheats)
+			get_viewport().set_input_as_handled()
+			return
+		if cheat_input != null and cheat_input.has_focus():
+			if event.keycode == KEY_ESCAPE:
+				cheat_input.release_focus()
+			return
 		if event.alt_pressed:
 			match event.keycode:
 				KEY_A: _toggle_win(win_stats)
 				KEY_E: _toggle_win(win_inv)
 				KEY_Q: _toggle_win(win_equip)
 				KEY_S: _toggle_win(win_skills)
+				KEY_P: _toggle_win(win_pets)
+		elif event.keycode == KEY_ENTER or event.keycode == KEY_SLASH or event.keycode == KEY_QUOTELEFT:
+			if cheat_input != null:
+				cheat_input.grab_focus()
+				if event.keycode == KEY_SLASH:
+					cheat_input.text = "@"
+					cheat_input.caret_column = 1
+				get_viewport().set_input_as_handled()
 		elif event.keycode == KEY_ESCAPE:
-			for w in [win_stats, win_inv, win_equip, win_skills, win_npc]:
+			for w in [win_stats, win_inv, win_equip, win_skills, win_npc, win_cheats, win_pets]:
 				w.visible = false
 
 
@@ -132,7 +155,7 @@ func _build_status_panel() -> void:
 
 	var btn_row := HBoxContainer.new()
 	btn_row.add_theme_constant_override("separation", 4)
-	for pair in [["Stats", "stats"], ["Equip", "equip"], ["Items", "inv"], ["Skills", "skills"]]:
+	for pair in [["Stats", "stats"], ["Equip", "equip"], ["Items", "inv"], ["Skills", "skills"], ["Pets", "pets"], ["Cheats", "cheats"]]:
 		var b := Button.new()
 		b.text = pair[0]
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -142,9 +165,20 @@ func _build_status_panel() -> void:
 				"equip": _toggle_win(win_equip)
 				"inv": _toggle_win(win_inv)
 				"skills": _toggle_win(win_skills)
+				"pets": _toggle_win(win_pets)
+				"cheats": _toggle_win(win_cheats)
 		)
 		btn_row.add_child(b)
 	vb.add_child(btn_row)
+
+	var tame_btn := Button.new()
+	tame_btn.text = "Tame Nearby Monster (Press T)"
+	tame_btn.add_theme_color_override("font_color", Color(1.0, 0.82, 0.96))
+	tame_btn.pressed.connect(func():
+		if player != null:
+			player.try_tame_monster()
+	)
+	vb.add_child(tame_btn)
 
 
 func _build_minimap_panel() -> void:
@@ -237,18 +271,49 @@ func _build_chat_log() -> void:
 	p.anchor_top = 1.0
 	p.anchor_bottom = 1.0
 	p.offset_left = 14
-	p.offset_right = 376
-	p.offset_top = -152
+	p.offset_right = 392
+	p.offset_top = -182
 	p.offset_bottom = -14
-	p.add_theme_stylebox_override("panel", _make_panel_style(Color(0.05, 0.07, 0.11, 0.78), Color(0.45, 0.42, 0.34, 0.7)))
+	p.add_theme_stylebox_override("panel", _make_panel_style(Color(0.05, 0.07, 0.11, 0.82), Color(0.45, 0.42, 0.34, 0.78)))
 	add_child(p)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 4)
+	p.add_child(vb)
 
 	log_box = RichTextLabel.new()
 	log_box.bbcode_enabled = true
 	log_box.scroll_following = true
+	log_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	log_box.add_theme_font_size_override("normal_font_size", 12)
-	p.add_child(log_box)
-	_append_log("Welcome to Valkyrie Echo! Left-click to move/attack, Right-drag to rotate camera, 1-6 for skills.", Color(0.92, 0.94, 0.72))
+	vb.add_child(log_box)
+
+	var cmd_row := HBoxContainer.new()
+	cmd_row.add_theme_constant_override("separation", 4)
+	cheat_input = LineEdit.new()
+	cheat_input.placeholder_text = "Cheat code (e.g. @maxlevel, @allskills, @help) — Enter"
+	cheat_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cheat_input.add_theme_font_size_override("font_size", 12)
+	cheat_input.text_submitted.connect(_on_cheat_submitted)
+	var run_btn := Button.new()
+	run_btn.text = "Run"
+	run_btn.add_theme_font_size_override("font_size", 12)
+	run_btn.pressed.connect(func(): _on_cheat_submitted(cheat_input.text))
+	cmd_row.add_child(cheat_input)
+	cmd_row.add_child(run_btn)
+	vb.add_child(cmd_row)
+
+	_append_log("Welcome to Valkyrie Echo! Press F12 or click Cheats for GM commands, or type @help below.", Color(0.92, 0.94, 0.72))
+
+
+func _on_cheat_submitted(txt: String) -> void:
+	var cleaned := txt.strip_edges()
+	if cleaned != "":
+		GameState.execute_cheat(cleaned)
+	cheat_input.text = ""
+	cheat_input.release_focus()
+	if win_cheats != null and win_cheats.visible:
+		_refresh_cheats()
 
 
 func _append_log(msg: String, col: Color) -> void:
@@ -300,7 +365,7 @@ func _build_windows() -> void:
 	win_stats = s["panel"]
 	stats_vbox = s["content"]
 
-	var e := _make_window("Equipment & Cards (Alt+Q)", Vector2(348, 180), Vector2(310, 300))
+	var e := _make_window("Equipment & Clothes Color (Alt+Q)", Vector2(348, 140), Vector2(360, 420))
 	win_equip = e["panel"]
 	equip_vbox = e["content"]
 
@@ -316,6 +381,14 @@ func _build_windows() -> void:
 	win_npc = npc["panel"]
 	npc_title = npc["title"]
 	npc_vbox = npc["content"]
+
+	var ch := _make_window("GM Cheat Console (F12)", Vector2(400, 90), Vector2(470, 460))
+	win_cheats = ch["panel"]
+	cheats_vbox = ch["content"]
+
+	var pt := _make_window("Tamed Companion Pets (Alt+P)", Vector2(360, 120), Vector2(410, 360))
+	win_pets = pt["panel"]
+	pets_vbox = pt["content"]
 
 
 func _clear(node: Node) -> void:
@@ -334,7 +407,7 @@ func _refresh_all() -> void:
 	bar_bexp.value = GameState.base_exp
 	bar_jexp.max_value = GameData.job_exp_for_level(GameState.job_lv)
 	bar_jexp.value = GameState.job_exp
-	lbl_zeny.text = "Zeny: %d z   |   Stat Pts: %d   Skill Pts: %d" % [GameState.zeny, GameState.stat_points, GameState.skill_points]
+	lbl_zeny.text = "Crowns: %d cr   |   Stat Pts: %d   Skill Pts: %d" % [GameState.zeny, GameState.stat_points, GameState.skill_points]
 
 	var zinfo: Dictionary = GameData.ZONES.get(GameState.current_zone, {})
 	lbl_zone.text = str(zinfo.get("name", GameState.current_zone))
@@ -363,6 +436,10 @@ func _refresh_all() -> void:
 		_refresh_inv()
 	if win_skills.visible:
 		_refresh_skills()
+	if win_cheats != null and win_cheats.visible:
+		_refresh_cheats()
+	if win_pets != null and win_pets.visible:
+		_refresh_pets()
 
 
 func _refresh_stats() -> void:
@@ -412,6 +489,43 @@ func _refresh_equip() -> void:
 		lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
 		equip_vbox.add_child(lbl)
 
+	# === CLOTHES COLOR SELECTOR ===
+	var sep := HSeparator.new()
+	equip_vbox.add_child(sep)
+
+	var c_hdr := Label.new()
+	c_hdr.text = "Clothes Color (%s):" % GameState.outfit_color_name
+	c_hdr.add_theme_color_override("font_color", Color(1.0, 0.90, 0.55))
+	equip_vbox.add_child(c_hdr)
+
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 4)
+	for preset in GameState.OUTFIT_COLORS:
+		var pname := str(preset["name"])
+		var pcol: Color = preset["color"]
+		var btn := Button.new()
+		btn.text = ("★ " if GameState.outfit_color_name == pname else "") + pname
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.add_theme_color_override("font_color", pcol.lerp(Color.WHITE, 0.35))
+		btn.pressed.connect(func(): GameState.set_outfit_color(pcol, pname))
+		grid.add_child(btn)
+	equip_vbox.add_child(grid)
+
+	var custom_row := HBoxContainer.new()
+	custom_row.add_theme_constant_override("separation", 6)
+	var clbl := Label.new()
+	clbl.text = "Custom Dye:"
+	clbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var picker := ColorPickerButton.new()
+	picker.color = GameState.outfit_color
+	picker.custom_minimum_size = Vector2(96, 28)
+	picker.color_changed.connect(func(nc: Color): GameState.set_outfit_color(nc, "Custom"))
+	custom_row.add_child(clbl)
+	custom_row.add_child(picker)
+	equip_vbox.add_child(custom_row)
+
 
 func _refresh_inv() -> void:
 	_clear(inv_vbox)
@@ -430,10 +544,21 @@ func _refresh_inv() -> void:
 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var btn := Button.new()
 		var itype := str(it.get("type", ""))
-		btn.text = "Use" if itype == "consumable" else ("Equip" if itype == "equip" else ("Slot" if itype == "card" else "Ore"))
+		btn.text = "Use" if itype == "consumable" else ("Equip" if itype == "equip" else ("Slot" if itype == "card" else ("Tame" if itype == "taming" else ("Feed" if itype == "pet_food" else "Ore"))))
 		btn.disabled = (itype == "ore")
 		var idx := i
-		btn.pressed.connect(func(): GameState.use_or_equip_item(idx))
+		var iid := str(entry["id"])
+		btn.pressed.connect(func():
+			if itype == "taming" and player != null:
+				player.try_tame_monster(iid)
+			elif itype == "pet_food":
+				if GameState.active_pet_uid != -1:
+					GameState.feed_pet(GameState.active_pet_uid)
+				else:
+					_append_log("Summon a tamed pet first (Alt+P) before feeding it!", Color(1.0, 0.72, 0.45))
+			else:
+				GameState.use_or_equip_item(idx)
+		)
 		row.add_child(lbl)
 		row.add_child(btn)
 		inv_vbox.add_child(row)
@@ -441,22 +566,135 @@ func _refresh_inv() -> void:
 
 func _refresh_skills() -> void:
 	_clear(skills_vbox)
-	var cls_skills: Array = GameData.CLASSES[GameState.job_id]["skills"]
-	for sid in cls_skills:
+	var shown: Array[String] = []
+	for sid in GameData.CLASSES[GameState.job_id]["skills"]:
+		shown.append(str(sid))
+	for sid in GameState.learned_skills.keys():
+		if not shown.has(str(sid)):
+			shown.append(str(sid))
+	for sid in shown:
 		var sk: Dictionary = GameData.SKILLS[sid]
 		var lv := int(GameState.learned_skills.get(sid, 0))
 		var row := HBoxContainer.new()
 		var lbl := Label.new()
 		lbl.text = "%s (Lv.%d/%d) — %d SP" % [str(sk["name"]), lv, int(sk["max_lv"]), int(sk["sp"])]
 		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var s_key := str(sid)
+		var use_btn := Button.new()
+		use_btn.text = "Use"
+		use_btn.disabled = lv <= 0
+		use_btn.pressed.connect(func():
+			if player != null:
+				player.try_cast_skill(s_key)
+		)
 		var up := Button.new()
 		up.text = "+Lv"
 		up.disabled = GameState.skill_points <= 0 or lv >= int(sk["max_lv"])
-		var s_key := str(sid)
 		up.pressed.connect(func(): GameState.learn_skill(s_key))
 		row.add_child(lbl)
+		row.add_child(use_btn)
 		row.add_child(up)
 		skills_vbox.add_child(row)
+
+
+func _refresh_cheats() -> void:
+	_clear(cheats_vbox)
+
+	var q_hdr := Label.new()
+	q_hdr.text = "Quick GM Actions"
+	q_hdr.add_theme_color_override("font_color", Color(1.0, 0.88, 0.45))
+	cheats_vbox.add_child(q_hdr)
+
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	var actions := [
+		["Max Level (99 / 50)", "@maxlevel"],
+		["Unlock All Skills (Max)", "@allskills"],
+		["Max All Stats (99)", "@maxstats"],
+		["+100,000 Crowns", "@gold 100000"],
+		["God Mode: %s" % ("ON" if GameState.god_mode else "OFF"), "@god"],
+		["All Items, Ores & Cards", "@allitems"],
+		["Tame Frost Fox Pet", "@tame lunatic"],
+		["Tame Winter Direwolf Pet", "@tame direwolf"],
+		["Tame Rosy Slime Pet", "@tame poring"],
+		["Warp: Marina Bay (Singapore)", "@warp town"],
+		["Warp: Intramuros (Philippines)", "@warp manila"],
+		["Warp: Sunscorch Wastes", "@warp desert"],
+		["Warp: Ashen Catacombs [Boss]", "@warp crypt"],
+		["Warp: Frostpeak Glaciers [Boss]", "@warp glacier"],
+		["Warp: Obsidian Caldera [Boss]", "@warp volcano"],
+	]
+	for pair in actions:
+		var b := Button.new()
+		b.text = pair[0]
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var cmd_str := str(pair[1])
+		b.pressed.connect(func():
+			GameState.execute_cheat(cmd_str)
+			_refresh_cheats()
+		)
+		grid.add_child(b)
+	cheats_vbox.add_child(grid)
+
+	var sep1 := HSeparator.new()
+	cheats_vbox.add_child(sep1)
+
+	var add_hdr := Label.new()
+	add_hdr.text = "Add Custom Cheat Code (saved automatically)"
+	add_hdr.add_theme_color_override("font_color", Color(0.55, 0.95, 1.0))
+	cheats_vbox.add_child(add_hdr)
+
+	var code_in := LineEdit.new()
+	code_in.placeholder_text = "Code name (e.g. beastmode)"
+	cheats_vbox.add_child(code_in)
+
+	var cmd_in := LineEdit.new()
+	cmd_in.placeholder_text = "Commands (e.g. @maxlevel; @allskills; @god; @gold 500000)"
+	cheats_vbox.add_child(cmd_in)
+
+	var add_btn := Button.new()
+	add_btn.text = "Save Custom Cheat Code"
+	add_btn.pressed.connect(func():
+		if GameState.register_custom_cheat(code_in.text, cmd_in.text):
+			code_in.text = ""
+			cmd_in.text = ""
+			_refresh_cheats()
+	)
+	cheats_vbox.add_child(add_btn)
+
+	var sep2 := HSeparator.new()
+	cheats_vbox.add_child(sep2)
+
+	var list_hdr := Label.new()
+	list_hdr.text = "Saved Custom Cheat Codes (click Run or type in chat)"
+	list_hdr.add_theme_color_override("font_color", Color(0.65, 1.0, 0.72))
+	cheats_vbox.add_child(list_hdr)
+
+	for cname in GameState.custom_cheats.keys():
+		var row := HBoxContainer.new()
+		var lbl := Label.new()
+		lbl.text = "%s -> %s" % [str(cname), str(GameState.custom_cheats[cname])]
+		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lbl.clip_text = true
+		var run_b := Button.new()
+		run_b.text = "Run"
+		var c_key := str(cname)
+		run_b.pressed.connect(func():
+			GameState.execute_cheat(c_key)
+			_refresh_cheats()
+		)
+		var del_b := Button.new()
+		del_b.text = "✕"
+		del_b.pressed.connect(func():
+			GameState.remove_custom_cheat(c_key)
+			_refresh_cheats()
+		)
+		row.add_child(lbl)
+		row.add_child(run_b)
+		row.add_child(del_b)
+		cheats_vbox.add_child(row)
 
 
 func open_npc_dialog(npc: NPCEntity) -> void:
@@ -467,13 +705,16 @@ func open_npc_dialog(npc: NPCEntity) -> void:
 	match npc.role:
 		"job":
 			var intro := Label.new()
-			intro.text = "Choose your First Class path in Midgard!\nYou will receive a starter class weapon and core skills."
+			intro.text = "Choose your First Class path in Aethelgard!\nYou will receive a starter class weapon and core skills."
 			intro.autowrap_mode = TextServer.AUTOWRAP_WORD
 			npc_vbox.add_child(intro)
 			for pair in [
 				["Become Swordsman (Melee Tank/DPS — Bash, Magnum Break)", "swordsman"],
 				["Become Mage (Elemental Caster — Fire/Cold Bolt, Storm Gust)", "mage"],
 				["Become Archer (Ranged High-ASPD — Double Strafe, Arrow Shower)", "archer"],
+				["Become Assassin (Crit/Shadow — Venom Fang, Shadow Flurry, Crimson Tempest)", "assassin"],
+				["Become Paladin (Holy Vanguard — Holy Smite, Sanctuary Light, Grand Judgement)", "paladin"],
+				["Become Berserker (Heavy Greataxe — Skull Cleave, Whirlwind, Earthshaker)", "berserker"],
 			]:
 				var b := Button.new()
 				b.text = pair[0]
@@ -485,7 +726,7 @@ func open_npc_dialog(npc: NPCEntity) -> void:
 				npc_vbox.add_child(b)
 		"kafra":
 			var intro := Label.new()
-			intro.text = "Welcome to Kafra Corporation! How may I assist you?"
+			intro.text = "Welcome to the Wayfarer Guild! How may I assist you?"
 			npc_vbox.add_child(intro)
 			var b_heal := Button.new()
 			b_heal.text = "Full HP / SP Recovery (Free)"
@@ -494,13 +735,17 @@ func open_npc_dialog(npc: NPCEntity) -> void:
 				GameState.sp = GameState.get_max_sp()
 				GameState.emit_signal("stats_changed")
 				AudioManager.play_sfx("sfx_cast")
-				_append_log("Kafra restored your HP & SP to full!", Color(0.5, 1.0, 0.7))
+				_append_log("Guild Steward restored your HP & SP to full!", Color(0.5, 1.0, 0.7))
 			)
 			npc_vbox.add_child(b_heal)
 			for wpair in [
-				["Warp -> Sunlit Meadow (Lv 1-12)", "meadow", Vector3(0, 0, -18)],
-				["Warp -> Whispering Woods (Lv 12-28)", "woods", Vector3(-18, 0, 0)],
-				["Warp -> Sunken Crypt [MVP Boss] (Lv 26-50)", "crypt", Vector3(0, 0, 18)],
+				["Warp -> Intramuros — Manila Plaza (Philippines)", "manila", Vector3(0, 0, 12)],
+				["Warp -> Aurelia Plains (Lv 1-12)", "meadow", Vector3(0, 0, -18)],
+				["Warp -> Elderglen Forest (Lv 12-28)", "woods", Vector3(-18, 0, 0)],
+				["Warp -> Sunscorch Wastes (Lv 20-36)", "desert", Vector3(18, 0, 0)],
+				["Warp -> Ashen Catacombs [Boss] (Lv 26-50)", "crypt", Vector3(0, 0, 18)],
+				["Warp -> Frostpeak Glaciers [Boss] (Lv 32-55)", "glacier", Vector3(-18, 0, 0)],
+				["Warp -> Obsidian Caldera [Boss] (Lv 45-65)", "volcano", Vector3(0, 0, 18)],
 			]:
 				var wb := Button.new()
 				wb.text = wpair[0]
@@ -514,7 +759,7 @@ func open_npc_dialog(npc: NPCEntity) -> void:
 				npc_vbox.add_child(wb)
 		"refine":
 			var intro := Label.new()
-			intro.text = "Hollgrehenn's Forge — Refine equipped gear (+1 to +10).\nSafe limit: +4. Uses Oridecon (Weapon) or Elunium (Armor)."
+			intro.text = "Master Borin's Forge — Refine equipped gear (+1 to +10).\nSafe limit: +4. Uses Sunsteel Ore (Weapon) or Moonstone Ore (Armor)."
 			intro.autowrap_mode = TextServer.AUTOWRAP_WORD
 			npc_vbox.add_child(intro)
 			var res_lbl := Label.new()
@@ -536,12 +781,21 @@ func open_npc_dialog(npc: NPCEntity) -> void:
 			npc_vbox.add_child(res_lbl)
 		"shop":
 			var intro := Label.new()
-			intro.text = "Prontera General & Armory Shop (Your Zeny: %d z)" % GameState.zeny
+			intro.text = "Marina Bay Shoppes & Armory (Your Crowns: %d cr)" % GameState.zeny
 			npc_vbox.add_child(intro)
-			for iid in ["red_potion", "blue_potion", "oridecon", "elunium", "bastard_sword", "claymore", "arc_wand", "hunter_bow", "chain_mail", "buckler", "winged_circlet"]:
+			for iid in [
+				"red_potion", "blue_potion", "taming_collar", "golden_taming_orb", "pet_treat", "oridecon", "elunium",
+				"bastard_sword", "claymore", "sunblade", "paladin_mace", "seraph_greatsword",
+				"shadow_katar", "eclipse_blades",
+				"iron_battleaxe", "bloodreaver_axe", "titan_cleaver",
+				"arc_wand", "frostfire_staff", "astral_scepter",
+				"hunter_bow", "windrunner_bow", "phoenix_longbow",
+				"chain_mail", "aegis_plate", "shadow_cloak",
+				"buckler", "dragon_buckler", "winged_circlet", "frost_crown"
+			]:
 				var it: Dictionary = GameData.ITEMS[iid]
 				var b := Button.new()
-				b.text = "Buy %s — %d z" % [str(it["name"]), int(it["price"])]
+				b.text = "Buy %s — %d cr" % [str(it["name"]), int(it["price"])]
 				var item_key := str(iid)
 				b.pressed.connect(func():
 					if GameState.buy_item(item_key):
@@ -549,3 +803,67 @@ func open_npc_dialog(npc: NPCEntity) -> void:
 						open_npc_dialog(npc)
 				)
 				npc_vbox.add_child(b)
+
+
+func _refresh_pets() -> void:
+	_clear(pets_vbox)
+	var collars := GameState.count_item("taming_collar")
+	var orbs := GameState.count_item("golden_taming_orb")
+	var treats := GameState.count_item("pet_treat")
+	var hdr := Label.new()
+	hdr.text = "Collars: %d  |  Golden Orbs: %d  |  Treats: %d\nWalk near any non-boss monster and press T (or click Tame)!" % [collars, orbs, treats]
+	hdr.autowrap_mode = TextServer.AUTOWRAP_WORD
+	hdr.add_theme_color_override("font_color", Color(1.0, 0.86, 0.96))
+	pets_vbox.add_child(hdr)
+
+	var active := GameState.get_active_pet()
+	if not active.is_empty():
+		var ab := Label.new()
+		ab.text = "Active Companion: %s (Lv %d, Bond %d/100 — %s, +%d ATK)" % [
+			str(active["nickname"]), int(active["lv"]), int(active["bond"]),
+			GameState.get_pet_bond_label(int(active["bond"])), GameState.get_pet_atk_bonus()
+		]
+		ab.autowrap_mode = TextServer.AUTOWRAP_WORD
+		ab.add_theme_color_override("font_color", Color(0.55, 1.0, 0.78))
+		pets_vbox.add_child(ab)
+
+	if GameState.tamed_pets.is_empty():
+		var empty_lbl := Label.new()
+		empty_lbl.text = "\nNo tamed pets yet! Head to Aurelia Plains, Intramuros, or any wild zone, weaken a monster, and press T to tame it."
+		empty_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD
+		pets_vbox.add_child(empty_lbl)
+		return
+
+	for p in GameState.tamed_pets:
+		var uid := int(p["uid"])
+		var is_active := (uid == GameState.active_pet_uid)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 4)
+		var lbl := Label.new()
+		lbl.text = "%s%s Lv.%d (%s %d)" % [
+			("★ " if is_active else ""), str(p["nickname"]), int(p["lv"]),
+			GameState.get_pet_bond_label(int(p["bond"])), int(p["bond"])
+		]
+		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(lbl)
+
+		var btn_s := Button.new()
+		btn_s.text = "Dismiss" if is_active else "Summon"
+		btn_s.pressed.connect(func():
+			if is_active:
+				GameState.dismiss_pet()
+			else:
+				GameState.summon_pet(uid)
+		)
+		row.add_child(btn_s)
+
+		var btn_f := Button.new()
+		btn_f.text = "Feed"
+		btn_f.pressed.connect(func(): GameState.feed_pet(uid))
+		row.add_child(btn_f)
+
+		var btn_r := Button.new()
+		btn_r.text = "Release"
+		btn_r.pressed.connect(func(): GameState.release_pet(uid))
+		row.add_child(btn_r)
+		pets_vbox.add_child(row)

@@ -1,6 +1,6 @@
 extends Node
 
-# Pre-Renewal Ragnarok-inspired Game Data & Combat Formulas
+# Valkyrie Echo — Original Fantasy RPG Data & Combat Formulas
 
 const ELEMENTS := ["Neutral", "Water", "Earth", "Fire", "Wind", "Poison", "Holy", "Shadow", "Ghost", "Undead"]
 const SIZES := ["Small", "Medium", "Large"]
@@ -19,8 +19,11 @@ const ELEMENT_TABLE := {
 
 const WEAPON_SIZE_MOD := {
 	"dagger": {"Small": 1.0, "Medium": 0.75, "Large": 0.5},
+	"katar":  {"Small": 0.85, "Medium": 1.0, "Large": 0.85},
 	"sword":  {"Small": 0.75, "Medium": 1.0, "Large": 0.75},
 	"twohand":{"Small": 0.75, "Medium": 0.75, "Large": 1.0},
+	"axe":    {"Small": 0.65, "Medium": 0.85, "Large": 1.0},
+	"mace":   {"Small": 0.85, "Medium": 1.0, "Large": 1.0},
 	"staff":  {"Small": 1.0, "Medium": 1.0, "Large": 1.0},
 	"bow":    {"Small": 1.0, "Medium": 1.0, "Large": 0.75},
 }
@@ -53,6 +56,27 @@ const CLASSES := {
 		"normal": "res://assets/sprites/player/archer_normal.png",
 		"skills": ["double_strafe", "arrow_shower", "improve_conc", "first_aid"],
 		"job_bonus": {"str": 3, "agi": 4, "vit": 1, "int": 2, "dex": 7, "luk": 2},
+	},
+	"assassin": {
+		"name": "Assassin", "hp_mult": 1.25, "sp_mult": 1.05, "base_aspd": 168.0, "range": 2.3,
+		"sprite": "res://assets/sprites/player/archer.png",
+		"normal": "res://assets/sprites/player/archer_normal.png",
+		"skills": ["venom_fang", "shadow_flurry", "smoke_veil", "crimson_tempest"],
+		"job_bonus": {"str": 5, "agi": 9, "vit": 2, "int": 1, "dex": 5, "luk": 6},
+	},
+	"paladin": {
+		"name": "Paladin", "hp_mult": 1.80, "sp_mult": 1.35, "base_aspd": 156.0, "range": 2.5,
+		"sprite": "res://assets/sprites/player/swordsman.png",
+		"normal": "res://assets/sprites/player/swordsman_normal.png",
+		"skills": ["holy_smite", "sanctuary_light", "divine_aegis", "grand_judgement"],
+		"job_bonus": {"str": 6, "agi": 2, "vit": 8, "int": 5, "dex": 3, "luk": 3},
+	},
+	"berserker": {
+		"name": "Berserker", "hp_mult": 1.75, "sp_mult": 0.85, "base_aspd": 154.0, "range": 2.75,
+		"sprite": "res://assets/sprites/player/swordsman.png",
+		"normal": "res://assets/sprites/player/swordsman_normal.png",
+		"skills": ["skull_cleave", "whirlwind_cleave", "war_cry", "earthshaker"],
+		"job_bonus": {"str": 10, "agi": 3, "vit": 7, "int": 0, "dex": 3, "luk": 2},
 	},
 }
 
@@ -125,13 +149,88 @@ const SKILLS := {
 		"type": "buff", "element": "Neutral", "sp": 18, "cast": 0.0, "acd": 0.6, "range": 0.0,
 		"max_lv": 5, "desc": "Boosts AGI & DEX by +18% for 25 seconds."
 	},
+	# Assassin Skills
+	"venom_fang": {
+		"name": "Venom Fang", "icon": "res://assets/icons/skill_bash.png",
+		"type": "physical", "element": "Poison", "sp": 12, "cast": 0.0, "acd": 0.55, "range": 2.6,
+		"max_lv": 10, "mult": 1.95, "mult_per_lv": 0.24,
+		"desc": "Toxic twin-blade thrust dealing high Poison damage."
+	},
+	"shadow_flurry": {
+		"name": "Shadow Flurry", "icon": "res://assets/icons/skill_bash.png",
+		"type": "physical", "element": "Shadow", "sp": 18, "cast": 0.0, "acd": 0.65, "range": 2.8,
+		"max_lv": 10, "hits": 3, "mult": 1.15, "mult_per_lv": 0.16,
+		"desc": "Unleashes three blinding shadow strikes in rapid succession."
+	},
+	"smoke_veil": {
+		"name": "Smoke Veil", "icon": "res://assets/icons/armor.png",
+		"type": "buff", "element": "Shadow", "sp": 14, "cast": 0.0, "acd": 0.6, "range": 0.0,
+		"max_lv": 5, "desc": "Cloaks you in shadow, boosting AGI, DEX & DEF for 22s."
+	},
+	"crimson_tempest": {
+		"name": "Crimson Tempest", "icon": "res://assets/icons/skill_magnum.png",
+		"type": "physical_aoe", "element": "Shadow", "sp": 28, "cast": 0.0, "acd": 1.1, "range": 4.2, "aoe": 4.2,
+		"max_lv": 10, "mult": 2.45, "mult_per_lv": 0.28,
+		"desc": "360-degree crimson blade vortex slicing all nearby foes."
+	},
+	# Paladin Skills
+	"holy_smite": {
+		"name": "Holy Smite", "icon": "res://assets/icons/skill_bash.png",
+		"type": "physical", "element": "Holy", "sp": 14, "cast": 0.0, "acd": 0.65, "range": 2.8,
+		"max_lv": 10, "mult": 2.05, "mult_per_lv": 0.25, "stun_chance": 0.30,
+		"desc": "Radiant Holy strike (+50% DMG vs Undead) with stun chance."
+	},
+	"sanctuary_light": {
+		"name": "Sanctuary Light", "icon": "res://assets/icons/skill_heal.png",
+		"type": "heal", "element": "Holy", "sp": 18, "cast": 0.25, "acd": 0.8, "range": 0.0,
+		"max_lv": 10, "power": 95.0,
+		"desc": "Bathes you in Holy light, restoring a large amount of HP."
+	},
+	"divine_aegis": {
+		"name": "Divine Aegis", "icon": "res://assets/icons/armor.png",
+		"type": "buff", "element": "Holy", "sp": 16, "cast": 0.0, "acd": 0.7, "range": 0.0,
+		"max_lv": 5, "desc": "Golden barrier granting heavy DEF/MDEF & poise for 20s."
+	},
+	"grand_judgement": {
+		"name": "Grand Judgement", "icon": "res://assets/icons/skill_storm.png",
+		"type": "magic_aoe", "element": "Holy", "sp": 38, "cast": 1.4, "acd": 1.5, "range": 7.5, "aoe": 5.0,
+		"max_lv": 10, "hits": 2, "mult": 2.4, "mult_per_lv": 0.30,
+		"desc": "Calls down pillars of Holy radiance across the battlefield."
+	},
+	# Berserker Skills
+	"skull_cleave": {
+		"name": "Skull Cleave", "icon": "res://assets/icons/skill_bash.png",
+		"type": "physical", "element": "Neutral", "sp": 14, "cast": 0.0, "acd": 0.75, "range": 3.0,
+		"max_lv": 10, "mult": 2.35, "mult_per_lv": 0.28, "stun_chance": 0.35,
+		"desc": "Brutal overhead greataxe chop with high stun chance."
+	},
+	"whirlwind_cleave": {
+		"name": "Whirlwind Cleave", "icon": "res://assets/icons/skill_magnum.png",
+		"type": "physical_aoe", "element": "Neutral", "sp": 24, "cast": 0.0, "acd": 1.05, "range": 4.2, "aoe": 4.2,
+		"max_lv": 10, "mult": 2.3, "mult_per_lv": 0.26,
+		"desc": "Spinning war-axe tornado cleaving every enemy around you."
+	},
+	"war_cry": {
+		"name": "War Cry", "icon": "res://assets/icons/skill_magnum.png",
+		"type": "buff", "element": "Fire", "sp": 16, "cast": 0.0, "acd": 0.7, "range": 0.0,
+		"max_lv": 5, "desc": "Fierce roar granting unstoppable poise and battle fervor for 20s."
+	},
+	"earthshaker": {
+		"name": "Earthshaker", "icon": "res://assets/icons/skill_magnum.png",
+		"type": "physical_aoe", "element": "Earth", "sp": 30, "cast": 0.2, "acd": 1.35, "range": 4.8, "aoe": 4.8,
+		"max_lv": 10, "mult": 2.65, "mult_per_lv": 0.32, "stun_chance": 0.40,
+		"desc": "Shatters the earth in a seismic Earth shockwave that stuns foes."
+	},
 }
 
 const ITEMS := {
 	"red_potion": {"name": "Red Potion", "type": "consumable", "heal_hp": 85, "price": 45, "icon": "res://assets/icons/red_potion.png", "desc": "Restores 85 HP."},
 	"blue_potion": {"name": "Blue Potion", "type": "consumable", "heal_sp": 65, "price": 120, "icon": "res://assets/icons/blue_potion.png", "desc": "Restores 65 SP."},
-	"oridecon": {"name": "Oridecon", "type": "ore", "price": 450, "icon": "res://assets/icons/ore.png", "desc": "Refines Weapons (+1 to +10) at the Blacksmith."},
-	"elunium": {"name": "Elunium", "type": "ore", "price": 400, "icon": "res://assets/icons/ore.png", "desc": "Refines Armor/Shield/Headgear at the Blacksmith."},
+	"taming_collar": {"name": "Taming Collar", "type": "taming", "capture_bonus": 0.45, "price": 280, "icon": "res://assets/icons/card.png", "desc": "Press T near a weakened monster to tame it as your battle pet!"},
+	"golden_taming_orb": {"name": "Golden Taming Orb", "type": "taming", "capture_bonus": 0.90, "price": 950, "icon": "res://assets/icons/ore.png", "desc": "Masterwork orb with 90%+ monster taming success rate!"},
+	"pet_treat": {"name": "Savory Pet Treat", "type": "pet_food", "bond_gain": 25, "price": 120, "icon": "res://assets/icons/red_potion.png", "desc": "Feeds your active pet (+25 Bond), boosting its combat damage & aura!"},
+	"oridecon": {"name": "Sunsteel Ore", "type": "ore", "price": 450, "icon": "res://assets/icons/ore.png", "desc": "Refines Weapons (+1 to +10) at the Blacksmith."},
+	"elunium": {"name": "Moonstone Ore", "type": "ore", "price": 400, "icon": "res://assets/icons/ore.png", "desc": "Refines Armor/Shield/Headgear at the Blacksmith."},
 
 	# Weapons
 	"main_gauche": {"name": "Main Gauche [2]", "type": "equip", "slot": "weapon", "wtype": "dagger", "wlv": 1, "atk": 38, "matk": 0, "slots": 2, "price": 320, "icon": "res://assets/icons/sword.png", "desc": "Crisp novice dagger with 2 card slots."},
@@ -139,40 +238,61 @@ const ITEMS := {
 	"claymore": {"name": "Valkyrie Claymore [3]", "type": "equip", "slot": "weapon", "wtype": "twohand", "wlv": 3, "atk": 152, "matk": 0, "slots": 3, "price": 3400, "icon": "res://assets/icons/sword.png", "desc": "High-tier greatsword built for bosses."},
 	"arc_wand": {"name": "Arc Wand [2]", "type": "equip", "slot": "weapon", "wtype": "staff", "wlv": 3, "atk": 34, "matk": 95, "int": 3, "slots": 2, "price": 1600, "icon": "res://assets/icons/staff.png", "desc": "Arcane crystal staff (+95 MATK, +3 INT)."},
 	"hunter_bow": {"name": "Hunter Bow [2]", "type": "equip", "slot": "weapon", "wtype": "bow", "wlv": 3, "atk": 118, "matk": 0, "dex": 3, "slots": 2, "price": 1800, "icon": "res://assets/icons/bow.png", "desc": "Precision longbow (+3 DEX)."},
+	# New Class & Endgame Weapons
+	"shadow_katar": {"name": "Nightfang Katar [2]", "type": "equip", "slot": "weapon", "wtype": "katar", "wlv": 2, "atk": 112, "matk": 0, "agi": 4, "luk": 4, "slots": 2, "price": 1950, "icon": "res://assets/icons/sword.png", "desc": "Twin shadow blades (+4 AGI, +4 LUK, high CRIT)."},
+	"eclipse_blades": {"name": "Eclipse Twinblades [3]", "type": "equip", "slot": "weapon", "wtype": "katar", "wlv": 4, "atk": 184, "matk": 0, "agi": 7, "luk": 6, "slots": 3, "price": 6200, "icon": "res://assets/icons/sword.png", "desc": "Masterwork assassin katars forged in obsidian (+7 AGI, +6 LUK)."},
+	"sunblade": {"name": "Dawnbreaker Blade [2]", "type": "equip", "slot": "weapon", "wtype": "sword", "wlv": 3, "atk": 128, "matk": 42, "vit": 3, "int": 3, "slots": 2, "price": 2400, "icon": "res://assets/icons/sword.png", "desc": "Holy paladin blade (+3 VIT, +3 INT, +42 MATK)."},
+	"paladin_mace": {"name": "Sanctuary Warhammer [2]", "type": "equip", "slot": "weapon", "wtype": "mace", "wlv": 3, "atk": 146, "matk": 55, "vit": 5, "slots": 2, "price": 3200, "icon": "res://assets/icons/sword.png", "desc": "Crushing radiant warhammer (+5 VIT, +55 MATK)."},
+	"seraph_greatsword": {"name": "Seraphim Greatsword [3]", "type": "equip", "slot": "weapon", "wtype": "twohand", "wlv": 4, "atk": 218, "matk": 65, "all_stats": 3, "slots": 3, "price": 7500, "icon": "res://assets/icons/sword.png", "desc": "Mythic radiant greatsword (+3 All Stats, +65 MATK)."},
+	"iron_battleaxe": {"name": "Iron Battleaxe [2]", "type": "equip", "slot": "weapon", "wtype": "axe", "wlv": 2, "atk": 134, "matk": 0, "str": 4, "slots": 2, "price": 2100, "icon": "res://assets/icons/sword.png", "desc": "Heavy two-handed war-axe (+4 STR)."},
+	"bloodreaver_axe": {"name": "Bloodreaver Greataxe [3]", "type": "equip", "slot": "weapon", "wtype": "axe", "wlv": 3, "atk": 188, "matk": 0, "str": 6, "vit": 3, "slots": 3, "price": 4600, "icon": "res://assets/icons/sword.png", "desc": "Jagged berserker axe (+6 STR, +3 VIT)."},
+	"titan_cleaver": {"name": "Obsidian Titan Cleaver [3]", "type": "equip", "slot": "weapon", "wtype": "axe", "wlv": 4, "atk": 248, "matk": 0, "str": 9, "vit": 5, "slots": 3, "price": 8200, "icon": "res://assets/icons/sword.png", "desc": "Volcanic boss-forged greataxe (+9 STR, +5 VIT)."},
+	"frostfire_staff": {"name": "Glacier Rune Staff [2]", "type": "equip", "slot": "weapon", "wtype": "staff", "wlv": 3, "atk": 48, "matk": 148, "int": 6, "dex": 3, "slots": 2, "price": 3800, "icon": "res://assets/icons/staff.png", "desc": "Crystalline glacier staff (+148 MATK, +6 INT, +3 DEX)."},
+	"astral_scepter": {"name": "Astral Sovereign Scepter [3]", "type": "equip", "slot": "weapon", "wtype": "staff", "wlv": 4, "atk": 60, "matk": 215, "int": 10, "dex": 5, "slots": 3, "price": 7800, "icon": "res://assets/icons/staff.png", "desc": "Endgame arcane scepter (+215 MATK, +10 INT, +5 DEX)."},
+	"windrunner_bow": {"name": "Galewind Recurve [2]", "type": "equip", "slot": "weapon", "wtype": "bow", "wlv": 3, "atk": 156, "matk": 0, "agi": 4, "dex": 5, "slots": 2, "price": 3600, "icon": "res://assets/icons/bow.png", "desc": "Swift wind-blessed recurve bow (+4 AGI, +5 DEX)."},
+	"phoenix_longbow": {"name": "Cinderhawk Longbow [3]", "type": "equip", "slot": "weapon", "wtype": "bow", "wlv": 4, "atk": 214, "matk": 0, "agi": 6, "dex": 8, "slots": 3, "price": 7400, "icon": "res://assets/icons/bow.png", "desc": "Volcanic flame-strung longbow (+6 AGI, +8 DEX)."},
 
 	# Armor / Shield / Headgear
 	"cotton_shirt": {"name": "Adventurer Tunic [1]", "type": "equip", "slot": "armor", "def": 10, "slots": 1, "price": 220, "icon": "res://assets/icons/armor.png", "desc": "Light cloth tunic."},
-	"chain_mail": {"name": "Chain Mail [1]", "type": "equip", "slot": "armor", "def": 28, "slots": 1, "price": 1400, "icon": "res://assets/icons/armor.png", "desc": "Sturdy Midgard steel links (+28 Hard DEF)."},
+	"chain_mail": {"name": "Chain Mail [1]", "type": "equip", "slot": "armor", "def": 28, "slots": 1, "price": 1400, "icon": "res://assets/icons/armor.png", "desc": "Sturdy Aethelgard steel links (+28 Hard DEF)."},
+	"aegis_plate": {"name": "Valenhold Plate [2]", "type": "equip", "slot": "armor", "def": 52, "vit": 4, "slots": 2, "price": 4500, "icon": "res://assets/icons/armor.png", "desc": "Heavy royal knight plate (+52 Hard DEF, +4 VIT)."},
+	"shadow_cloak": {"name": "Nightweaver Coat [1]", "type": "equip", "slot": "armor", "def": 34, "agi": 5, "luk": 4, "slots": 1, "price": 3800, "icon": "res://assets/icons/armor.png", "desc": "Agile assassin mantle (+34 Hard DEF, +5 AGI, +4 LUK)."},
 	"buckler": {"name": "Royal Buckler [1]", "type": "equip", "slot": "shield", "def": 16, "slots": 1, "price": 900, "icon": "res://assets/icons/armor.png", "desc": "Reliable round shield."},
+	"dragon_buckler": {"name": "Obsidian Aegis [1]", "type": "equip", "slot": "shield", "def": 34, "all_stats": 2, "slots": 1, "price": 4800, "icon": "res://assets/icons/armor.png", "desc": "Volcanic fortress shield (+34 Hard DEF, +2 All Stats)."},
 	"winged_circlet": {"name": "Valkyrie Circlet [1]", "type": "equip", "slot": "headgear", "def": 8, "all_stats": 1, "slots": 1, "price": 1500, "icon": "res://assets/icons/armor.png", "desc": "Iconic winged headgear (+1 All Stats)."},
+	"frost_crown": {"name": "Glacier Diadem [1]", "type": "equip", "slot": "headgear", "def": 16, "int": 4, "dex": 3, "slots": 1, "price": 4200, "icon": "res://assets/icons/armor.png", "desc": "Crystalline winter crown (+16 DEF, +4 INT, +3 DEX)."},
 
-	# Monster Cards (Classic RO Multiplicative Build Crafters!)
-	"card_poring": {"name": "Poring Card", "type": "card", "target_slot": "armor", "luk": 3, "flee": 5, "price": 600, "icon": "res://assets/icons/card.png", "desc": "[Armor] LUK +3, FLEE +5."},
-	"card_drops": {"name": "Drops Card", "type": "card", "target_slot": "weapon", "dex": 3, "hit": 10, "price": 700, "icon": "res://assets/icons/card.png", "desc": "[Weapon] DEX +3, HIT +10."},
-	"card_wolf": {"name": "Wolf Card", "type": "card", "target_slot": "weapon", "atk": 18, "crit": 4, "price": 1100, "icon": "res://assets/icons/card.png", "desc": "[Weapon] ATK +18, CRIT +4."},
-	"card_willow": {"name": "Willow Card", "type": "card", "target_slot": "headgear", "max_sp": 80, "int": 2, "price": 1100, "icon": "res://assets/icons/card.png", "desc": "[Headgear] Max SP +80, INT +2."},
-	"card_skel_worker": {"name": "Skel Worker Card", "type": "card", "target_slot": "weapon", "size_bonus": {"Medium": 0.20}, "atk": 10, "price": 1800, "icon": "res://assets/icons/card.png", "desc": "[Weapon] +20% DMG vs Medium, ATK +10."},
-	"card_gargoyle": {"name": "Gargoyle Card", "type": "card", "target_slot": "weapon", "race_bonus": {"Undead": 0.25}, "price": 2000, "icon": "res://assets/icons/card.png", "desc": "[Weapon] +25% DMG vs Undead."},
-	"card_dark_lord": {"name": "Dark Lord MVP Card", "type": "card", "target_slot": "armor", "all_stats": 4, "elem_bonus": {"Undead": 0.25, "Shadow": 0.25}, "price": 9999, "icon": "res://assets/icons/card.png", "desc": "[Armor] MVP Relic: +4 All Stats, +25% vs Undead/Shadow!"},
+	# Monster Soul Cards (Multiplicative Build Crafters)
+	"card_poring": {"name": "Rosy Slime Card", "type": "card", "target_slot": "armor", "luk": 3, "flee": 5, "price": 600, "icon": "res://assets/icons/card.png", "desc": "[Armor] LUK +3, FLEE +5."},
+	"card_drops": {"name": "Ember Slime Card", "type": "card", "target_slot": "weapon", "dex": 3, "hit": 10, "price": 700, "icon": "res://assets/icons/card.png", "desc": "[Weapon] DEX +3, HIT +10."},
+	"card_wolf": {"name": "Timber Wolf Card", "type": "card", "target_slot": "weapon", "atk": 18, "crit": 4, "price": 1100, "icon": "res://assets/icons/card.png", "desc": "[Weapon] ATK +18, CRIT +4."},
+	"card_willow": {"name": "Briar Weaver Card", "type": "card", "target_slot": "headgear", "max_sp": 80, "int": 2, "price": 1100, "icon": "res://assets/icons/card.png", "desc": "[Headgear] Max SP +80, INT +2."},
+	"card_skel_worker": {"name": "Crypt Knight Card", "type": "card", "target_slot": "weapon", "size_bonus": {"Medium": 0.20}, "atk": 10, "price": 1800, "icon": "res://assets/icons/card.png", "desc": "[Weapon] +20% DMG vs Medium, ATK +10."},
+	"card_gargoyle": {"name": "Shadow Stalker Card", "type": "card", "target_slot": "weapon", "race_bonus": {"Undead": 0.25}, "price": 2000, "icon": "res://assets/icons/card.png", "desc": "[Weapon] +25% DMG vs Undead."},
+	"card_dark_lord": {"name": "Dread Archlich Card", "type": "card", "target_slot": "armor", "all_stats": 4, "elem_bonus": {"Undead": 0.25, "Shadow": 0.25}, "price": 9999, "icon": "res://assets/icons/card.png", "desc": "[Armor] Boss Relic: +4 All Stats, +25% vs Undead/Shadow!"},
+	"card_dune_viper": {"name": "Dune Viper Card", "type": "card", "target_slot": "weapon", "atk": 22, "elem_bonus": {"Earth": 0.20}, "price": 2200, "icon": "res://assets/icons/card.png", "desc": "[Weapon] ATK +22, +20% DMG vs Earth."},
+	"card_direwolf": {"name": "Winter Direwolf Card", "type": "card", "target_slot": "weapon", "atk": 28, "crit": 8, "price": 3400, "icon": "res://assets/icons/card.png", "desc": "[Weapon] ATK +28, CRIT +8."},
+	"card_glacier_boss": {"name": "Glacier Sovereign Card", "type": "card", "target_slot": "headgear", "all_stats": 5, "max_sp": 180, "elem_bonus": {"Fire": 0.30}, "price": 12000, "icon": "res://assets/icons/card.png", "desc": "[Headgear] Boss Relic: +5 All Stats, +180 SP, +30% vs Fire!"},
+	"card_inferno_boss": {"name": "Inferno Overlord Card", "type": "card", "target_slot": "weapon", "all_stats": 6, "atk": 45, "elem_bonus": {"Water": 0.30, "Demon": 0.30}, "price": 15000, "icon": "res://assets/icons/card.png", "desc": "[Weapon] Boss Relic: +6 All Stats, +45 ATK, +30% vs Demon!"},
 }
 
 const MONSTERS := {
 	"poring": {
-		"name": "Poring", "lv": 1, "hp": 65, "atk": 9, "def": 2, "mdef": 5, "flee": 12,
+		"name": "Rosy Slime", "lv": 1, "hp": 65, "atk": 9, "def": 2, "mdef": 5, "flee": 12,
 		"element": "Water", "size": "Medium", "race": "Plant", "ai": "passive", "speed": 2.4,
 		"base_exp": 24, "job_exp": 18, "zeny": [14, 28],
 		"sprite": "res://assets/sprites/monsters/poring.png", "normal": "res://assets/sprites/monsters/poring_normal.png",
 		"scale": 1.15, "drops": [["red_potion", 0.45], ["card_poring", 0.08]]
 	},
 	"drops": {
-		"name": "Drops", "lv": 3, "hp": 95, "atk": 13, "def": 3, "mdef": 5, "flee": 15,
+		"name": "Ember Slime", "lv": 3, "hp": 95, "atk": 13, "def": 3, "mdef": 5, "flee": 15,
 		"element": "Fire", "size": "Medium", "race": "Plant", "ai": "passive", "speed": 2.6,
 		"base_exp": 38, "job_exp": 28, "zeny": [22, 40],
 		"sprite": "res://assets/sprites/monsters/drops.png", "normal": "res://assets/sprites/monsters/drops_normal.png",
 		"scale": 1.18, "drops": [["red_potion", 0.4], ["card_drops", 0.08]]
 	},
 	"lunatic": {
-		"name": "Lunatic", "lv": 4, "hp": 110, "atk": 15, "def": 4, "mdef": 8, "flee": 20,
+		"name": "Frost Fox", "lv": 4, "hp": 110, "atk": 15, "def": 4, "mdef": 8, "flee": 20,
 		"element": "Neutral", "size": "Small", "race": "Brute", "ai": "passive", "speed": 3.4,
 		"base_exp": 46, "job_exp": 34, "zeny": [26, 48],
 		"sprite": "res://assets/sprites/monsters/lunatic.png", "normal": "res://assets/sprites/monsters/lunatic_normal.png",
@@ -193,14 +313,14 @@ const MONSTERS := {
 		"scale": 1.4, "drops": [["red_potion", 0.4], ["oridecon", 0.16], ["card_wolf", 0.08]]
 	},
 	"willow": {
-		"name": "Elder Willow", "lv": 18, "hp": 520, "atk": 48, "def": 16, "mdef": 22, "flee": 34,
+		"name": "Briar Weaver", "lv": 18, "hp": 520, "atk": 48, "def": 16, "mdef": 22, "flee": 34,
 		"element": "Fire", "size": "Medium", "race": "Plant", "ai": "aggressive", "speed": 3.0,
 		"base_exp": 240, "job_exp": 195, "zeny": [120, 210],
 		"sprite": "res://assets/sprites/monsters/willow.png", "normal": "res://assets/sprites/monsters/willow_normal.png",
 		"scale": 1.55, "drops": [["blue_potion", 0.45], ["elunium", 0.18], ["card_willow", 0.08]]
 	},
 	"spore": {
-		"name": "Spore", "lv": 13, "hp": 340, "atk": 36, "def": 10, "mdef": 12, "flee": 30,
+		"name": "Moss Hopper", "lv": 13, "hp": 340, "atk": 36, "def": 10, "mdef": 12, "flee": 30,
 		"element": "Water", "size": "Medium", "race": "Plant", "ai": "passive", "speed": 3.1,
 		"base_exp": 150, "job_exp": 115, "zeny": [75, 130],
 		"sprite": "res://assets/sprites/monsters/spore.png", "normal": "res://assets/sprites/monsters/spore_normal.png",
@@ -221,20 +341,101 @@ const MONSTERS := {
 		"scale": 1.58, "drops": [["elunium", 0.28], ["card_gargoyle", 0.10]]
 	},
 	"dark_lord_mvp": {
-		"name": "Dark Lord [MVP]", "lv": 45, "hp": 5800, "atk": 132, "def": 32, "mdef": 30, "flee": 56,
+		"name": "Dread Archlich [BOSS]", "lv": 45, "hp": 5800, "atk": 132, "def": 32, "mdef": 30, "flee": 56,
 		"element": "Undead", "size": "Large", "race": "Demon", "ai": "mvp", "speed": 3.6,
 		"base_exp": 3600, "job_exp": 2800, "zeny": [2200, 3800],
 		"sprite": "res://assets/sprites/monsters/dark_lord_mvp.png", "normal": "res://assets/sprites/monsters/dark_lord_mvp_normal.png",
 		"scale": 3.0, "is_mvp": true,
 		"drops": [["oridecon", 1.0], ["elunium", 1.0], ["claymore", 0.45], ["card_dark_lord", 0.35]]
 	},
+	# Sunscorch Wastes Monsters (Lv 20-36)
+	"dune_viper": {
+		"name": "Dune Viper", "lv": 22, "hp": 680, "atk": 56, "def": 16, "mdef": 14, "flee": 44,
+		"element": "Earth", "size": "Small", "race": "Brute", "ai": "aggressive", "speed": 4.2,
+		"base_exp": 310, "job_exp": 240, "zeny": [140, 240],
+		"scale": 1.3, "drops": [["red_potion", 0.4], ["oridecon", 0.18], ["card_dune_viper", 0.09]]
+	},
+	"sun_wasp": {
+		"name": "Sunscale Wasp", "lv": 25, "hp": 760, "atk": 64, "def": 18, "mdef": 18, "flee": 50,
+		"element": "Fire", "size": "Small", "race": "Insect", "ai": "assist", "speed": 4.6,
+		"base_exp": 380, "job_exp": 295, "zeny": [170, 290],
+		"scale": 1.35, "drops": [["blue_potion", 0.4], ["shadow_katar", 0.12]]
+	},
+	"sand_stalker": {
+		"name": "Sand Stalker", "lv": 29, "hp": 1020, "atk": 76, "def": 24, "mdef": 18, "flee": 48,
+		"element": "Earth", "size": "Medium", "race": "Insect", "ai": "aggressive", "speed": 4.0,
+		"base_exp": 490, "job_exp": 370, "zeny": [220, 360],
+		"scale": 1.45, "drops": [["elunium", 0.25], ["iron_battleaxe", 0.14]]
+	},
+	"pharaoh_guard": {
+		"name": "Pharaoh Guard", "lv": 34, "hp": 1450, "atk": 94, "def": 32, "mdef": 24, "flee": 52,
+		"element": "Undead", "size": "Medium", "race": "Undead", "ai": "aggressive", "speed": 3.7,
+		"base_exp": 680, "job_exp": 520, "zeny": [310, 480],
+		"scale": 1.55, "drops": [["oridecon", 0.35], ["sunblade", 0.16]]
+	},
+	# Frostpeak Glaciers Monsters (Lv 32-55)
+	"glacier_slime": {
+		"name": "Glacier Slime", "lv": 34, "hp": 1280, "atk": 88, "def": 26, "mdef": 34, "flee": 46,
+		"element": "Water", "size": "Medium", "race": "Formless", "ai": "passive", "speed": 3.0,
+		"base_exp": 640, "job_exp": 490, "zeny": [290, 460],
+		"scale": 1.45, "drops": [["blue_potion", 0.6], ["frost_crown", 0.10]]
+	},
+	"direwolf": {
+		"name": "Winter Direwolf", "lv": 39, "hp": 1820, "atk": 112, "def": 34, "mdef": 24, "flee": 58,
+		"element": "Water", "size": "Large", "race": "Brute", "ai": "assist", "speed": 4.8,
+		"base_exp": 890, "job_exp": 680, "zeny": [410, 620],
+		"scale": 1.65, "drops": [["oridecon", 0.35], ["windrunner_bow", 0.14], ["card_direwolf", 0.10]]
+	},
+	"frost_stalker": {
+		"name": "Frostbite Stalker", "lv": 44, "hp": 2250, "atk": 126, "def": 38, "mdef": 32, "flee": 64,
+		"element": "Water", "size": "Medium", "race": "Undead", "ai": "aggressive", "speed": 4.5,
+		"base_exp": 1120, "job_exp": 860, "zeny": [520, 790],
+		"scale": 1.58, "drops": [["elunium", 0.40], ["frostfire_staff", 0.14], ["shadow_cloak", 0.12]]
+	},
+	"glacier_boss": {
+		"name": "Glacier Sovereign [BOSS]", "lv": 55, "hp": 9200, "atk": 168, "def": 42, "mdef": 46, "flee": 66,
+		"element": "Water", "size": "Large", "race": "Demon", "ai": "mvp", "speed": 3.8,
+		"base_exp": 6200, "job_exp": 4800, "zeny": [3800, 5600],
+		"scale": 3.1, "is_mvp": true,
+		"drops": [["oridecon", 1.0], ["elunium", 1.0], ["astral_scepter", 0.45], ["frost_crown", 0.40], ["card_glacier_boss", 0.35]]
+	},
+	# Obsidian Caldera Monsters (Lv 45-65)
+	"magma_slime": {
+		"name": "Magma Slime", "lv": 47, "hp": 2550, "atk": 138, "def": 40, "mdef": 36, "flee": 54,
+		"element": "Fire", "size": "Medium", "race": "Formless", "ai": "aggressive", "speed": 3.2,
+		"base_exp": 1350, "job_exp": 1020, "zeny": [640, 940],
+		"scale": 1.55, "drops": [["oridecon", 0.45], ["bloodreaver_axe", 0.14]]
+	},
+	"cinder_fang": {
+		"name": "Cinder Fang", "lv": 51, "hp": 2950, "atk": 154, "def": 44, "mdef": 38, "flee": 66,
+		"element": "Fire", "size": "Medium", "race": "Brute", "ai": "aggressive", "speed": 4.7,
+		"base_exp": 1620, "job_exp": 1240, "zeny": [760, 1120],
+		"scale": 1.5, "drops": [["elunium", 0.45], ["phoenix_longbow", 0.14], ["eclipse_blades", 0.12]]
+	},
+	"ashen_reaver": {
+		"name": "Ashen Reaver", "lv": 56, "hp": 3600, "atk": 172, "def": 52, "mdef": 40, "flee": 62,
+		"element": "Fire", "size": "Large", "race": "Demon", "ai": "aggressive", "speed": 4.1,
+		"base_exp": 2100, "job_exp": 1580, "zeny": [960, 1450],
+		"scale": 1.7, "drops": [["oridecon", 0.55], ["aegis_plate", 0.16], ["dragon_buckler", 0.16]]
+	},
+	"inferno_boss": {
+		"name": "Inferno Overlord [BOSS]", "lv": 65, "hp": 14500, "atk": 215, "def": 54, "mdef": 48, "flee": 70,
+		"element": "Fire", "size": "Large", "race": "Demon", "ai": "mvp", "speed": 4.0,
+		"base_exp": 11000, "job_exp": 8500, "zeny": [6500, 9800],
+		"scale": 3.3, "is_mvp": true,
+		"drops": [["oridecon", 1.0], ["elunium", 1.0], ["titan_cleaver", 0.45], ["seraph_greatsword", 0.45], ["card_inferno_boss", 0.35]]
+	},
 }
 
 const ZONES := {
-	"town":   {"name": "Prontera Plaza", "bgm": "bgm_town", "subtitle": "Safe Haven — Midgard Capital", "safe": true},
-	"meadow": {"name": "Sunlit Meadow", "bgm": "bgm_meadow", "subtitle": "South Field (Lv 1–12)", "safe": false},
-	"woods":  {"name": "Whispering Woods", "bgm": "bgm_woods", "subtitle": "Ancient Forest (Lv 12–28)", "safe": false},
-	"crypt":  {"name": "Sunken Crypt", "bgm": "bgm_crypt", "subtitle": "MVP Dungeon (Lv 26–50)", "safe": false},
+	"town":    {"name": "Marina Bay — Singapore", "bgm": "bgm_town", "subtitle": "Safe Haven — Merlion Waterfront", "safe": true},
+	"manila":  {"name": "Intramuros — Manila Plaza", "bgm": "bgm_town", "subtitle": "Philippine Heritage (Lv 15–32)", "safe": false},
+	"meadow":  {"name": "Aurelia Plains", "bgm": "bgm_meadow", "subtitle": "South Frontier (Lv 1–12)", "safe": false},
+	"woods":   {"name": "Elderglen Forest", "bgm": "bgm_woods", "subtitle": "Ancient Canopy (Lv 12–28)", "safe": false},
+	"desert":  {"name": "Sunscorch Wastes", "bgm": "bgm_meadow", "subtitle": "Golden Dunes (Lv 20–36)", "safe": false},
+	"crypt":   {"name": "Ashen Catacombs", "bgm": "bgm_crypt", "subtitle": "Boss Sanctum (Lv 26–50)", "safe": false},
+	"glacier": {"name": "Frostpeak Glaciers", "bgm": "bgm_woods", "subtitle": "Frozen Highlands (Lv 32–55)", "safe": false},
+	"volcano": {"name": "Obsidian Caldera", "bgm": "bgm_crypt", "subtitle": "Volcanic Abyss (Lv 45–65)", "safe": false},
 }
 
 

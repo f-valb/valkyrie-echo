@@ -3,7 +3,7 @@ extends Node3D
 
 signal npc_interacted(npc: NPCEntity)
 
-var sprite: HD2DSprite
+var sprite: RiggedCharacter3D
 var grid: AStarGrid2D
 var path: PackedVector2Array = []
 var path_idx: int = 0
@@ -30,7 +30,7 @@ var camera_rig: IsometricCamera
 
 func _ready() -> void:
 	add_to_group("player")
-	sprite = HD2DSprite.new()
+	sprite = RiggedCharacter3D.new()
 	add_child(sprite)
 	_refresh_job_sprite()
 
@@ -75,12 +75,40 @@ func _ready() -> void:
 	get_parent().call_deferred("add_child", click_marker)
 
 	GameState.job_changed.connect(func(_j): _refresh_job_sprite())
-	GameState.level_up_occurred.connect(func(is_j, _lv): CombatVFX.spawn_level_up(get_parent(), global_position, is_j))
+	GameState.outfit_changed.connect(func(): _refresh_job_sprite())
+	GameState.level_up_occurred.connect(func(is_j, _lv):
+		CombatVFX.spawn_level_up(get_parent(), global_position, is_j)
+		if sprite != null:
+			sprite.trigger_cheer()
+	)
 
 
 func _refresh_job_sprite() -> void:
-	var cls: Dictionary = GameData.CLASSES[GameState.job_id]
-	sprite.setup(str(cls["sprite"]), str(cls["normal"]), 4, 8, 2.25)
+	var c := GameState.outfit_color
+	var has_custom := (c != Color.WHITE)
+	match GameState.job_id:
+		"swordsman":
+			var tint := c if has_custom else Color(0.86, 0.90, 0.96)
+			sprite.setup_glb("res://assets/models3d/characters/Knight.glb", 0.94, "melee", tint)
+		"paladin":
+			var tint := c.lerp(Color(1.0, 0.96, 0.80), 0.25) if has_custom else Color(1.0, 0.96, 0.78)
+			sprite.setup_glb("res://assets/models3d/characters/Knight.glb", 1.18, "melee", tint)
+		"mage":
+			var tint := c if has_custom else Color(0.82, 0.90, 1.0)
+			sprite.setup_glb("res://assets/models3d/characters/Mage.glb", 0.98, "mage", tint)
+		"archer":
+			var tint := c if has_custom else Color(0.84, 1.0, 0.84)
+			sprite.setup_glb("res://assets/models3d/characters/Rogue_Hooded.glb", 0.95, "ranged", tint)
+		"assassin":
+			var tint := c if has_custom else Color(0.76, 0.62, 0.98)
+			sprite.setup_glb("res://assets/models3d/characters/Rogue.glb", 0.96, "melee", tint)
+		"berserker":
+			var tint := c if has_custom else Color(1.0, 0.66, 0.56)
+			sprite.setup_glb("res://assets/models3d/characters/Barbarian.glb", 1.12, "melee", tint)
+		_:
+			var tint := c if has_custom else Color(0.95, 0.92, 0.86)
+			sprite.setup_glb("res://assets/models3d/characters/Barbarian.glb", 0.88, "melee", tint)
+	sprite.set_job_accessories(GameState.job_id, c)
 
 
 func set_grid(p_grid: AStarGrid2D) -> void:
@@ -93,6 +121,8 @@ func set_grid(p_grid: AStarGrid2D) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if get_viewport().gui_get_focus_owner() is LineEdit:
+		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 		_handle_left_click(event.position)
 	elif event is InputEventKey and event.pressed and not event.echo:
@@ -106,6 +136,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_C, KEY_INSERT:
 				is_sitting = not is_sitting
 				FloatingText.spawn(get_parent(), global_position, "Sitting (2x Regen)" if is_sitting else "Standing", Color(0.75, 0.95, 1.0), 26)
+			KEY_T:
+				try_tame_monster()
 
 
 func trigger_hotbar(idx: int) -> void:
@@ -115,10 +147,71 @@ func trigger_hotbar(idx: int) -> void:
 	if id == "":
 		return
 	if GameData.ITEMS.has(id):
+		var itype := str(GameData.ITEMS[id].get("type", ""))
+		if itype == "taming":
+			try_tame_monster(id)
+			return
 		if GameState.use_item_by_id(id):
 			FloatingText.spawn(get_parent(), global_position, "+HP/SP", Color(0.45, 1.0, 0.62), 30)
 	elif GameData.SKILLS.has(id):
 		try_cast_skill(id)
+
+
+func try_tame_monster(preferred_item: String = "") -> void:
+	var item_id := preferred_item if (preferred_item != "" and GameState.has_item(preferred_item)) else GameState.get_best_taming_item()
+	if item_id == "":
+		GameState.emit_signal("log_message", "No Taming Collar or Golden Taming Orb! Buy one at the Marina Bay Quartermaster.", Color(1.0, 0.62, 0.45))
+		return
+
+	# Use current target or nearest living monster within 9.5 units
+	var mob: MonsterEntity = null
+	if target_monster != null and is_instance_valid(target_monster) and target_monster.state != MonsterEntity.AIState.DEAD:
+		mob = target_monster
+	else:
+		var best_d := 9.5
+		for m in get_tree().get_nodes_in_group("monsters"):
+			if m is MonsterEntity and m.state != MonsterEntity.AIState.DEAD:
+				var d := global_position.distance_to(m.global_position)
+				if d < best_d:
+					best_d = d
+					mob = m
+	if mob == null:
+		GameState.emit_signal("log_message", "Move closer to a wild monster (within 9m) and press T to tame it!", Color(1.0, 0.80, 0.48))
+		return
+	if mob.data.get("is_mvp", false):
+		GameState.emit_signal("log_message", "%s is a World Boss and cannot be tamed!" % str(mob.data.get("name", "Boss")), Color(1.0, 0.45, 0.45))
+		FloatingText.spawn(get_parent(), mob.global_position, "BOSS IMMUNE", Color(1.0, 0.42, 0.42), 30)
+		return
+	if global_position.distance_to(mob.global_position) > 9.5:
+		GameState.emit_signal("log_message", "Move closer to %s to throw your %s!" % [str(mob.data.get("name", "monster")), GameData.ITEMS[item_id]["name"]], Color(1.0, 0.80, 0.48))
+		return
+
+	GameState.consume_item(item_id, 1)
+	sprite.set_facing(mob.global_position - global_position)
+	sprite.play_attack("cast")
+	AudioManager.play_sfx("sfx_cast")
+	CombatVFX.spawn_shockwave(get_parent(), mob.global_position, Color(1.0, 0.65, 0.92), 2.8)
+
+	var base_bonus := float(GameData.ITEMS[item_id].get("capture_bonus", 0.45))
+	var hp_ratio := clampf(float(mob.hp) / maxf(1.0, float(mob.max_hp)), 0.0, 1.0)
+	var chance := clampf(base_bonus + (1.0 - hp_ratio) * 0.55, 0.25, 0.99)
+	if randf() <= chance:
+		var m_id := mob.monster_id
+		var m_name := str(mob.data.get("name", m_id))
+		mob.state = MonsterEntity.AIState.DEAD
+		mob.respawn_timer = 14.0
+		mob.visible = false
+		if target_monster == mob:
+			target_monster = null
+		var pet := GameState.add_tamed_pet(m_id)
+		GameState.summon_pet(int(pet["uid"]))
+		AudioManager.play_sfx("sfx_levelup")
+		CombatVFX.spawn_level_up(get_parent(), mob.global_position, false)
+		FloatingText.spawn(get_parent(), mob.global_position + Vector3(0, 0.6, 0), "TAMED %s!" % m_name.to_upper(), Color(1.0, 0.82, 0.96), 38)
+		GameState.emit_signal("log_message", "Success! You tamed %s (chance %d%%)! Open Pets (Alt+P) to feed or swap pets." % [m_name, int(chance * 100)], Color(1.0, 0.78, 0.95))
+	else:
+		FloatingText.spawn(get_parent(), mob.global_position + Vector3(0, 0.5, 0), "ESCAPED! (Weaken HP)", Color(1.0, 0.65, 0.35), 30)
+		GameState.emit_signal("log_message", "%s broke free (%d%% chance)! Weaken its HP or use a Golden Taming Orb." % [str(mob.data.get("name", "Monster")), int(chance * 100)], Color(1.0, 0.68, 0.45))
 
 
 func try_cast_skill(skill_id: String) -> void:
@@ -130,7 +223,7 @@ func try_cast_skill(skill_id: String) -> void:
 		return
 	var sk: Dictionary = GameData.SKILLS[skill_id]
 	var sp_cost := int(sk["sp"])
-	if GameState.sp < sp_cost:
+	if not GameState.god_mode and GameState.sp < sp_cost:
 		FloatingText.spawn(get_parent(), global_position, "Low SP!", Color(0.45, 0.72, 1.0), 28)
 		return
 
@@ -164,11 +257,23 @@ func try_cast_skill(skill_id: String) -> void:
 func _execute_skill(skill_id: String, mob: MonsterEntity, t_pos: Vector3) -> void:
 	var sk: Dictionary = GameData.SKILLS[skill_id]
 	var sk_lv := maxi(1, int(GameState.learned_skills.get(skill_id, 1)))
-	GameState.sp = maxi(0, GameState.sp - int(sk["sp"]))
+	if not GameState.god_mode:
+		GameState.sp = maxi(0, GameState.sp - int(sk["sp"]))
 	acd_timer = float(sk["acd"])
-	sprite.trigger_attack(0.32)
-
 	var stype := str(sk["type"])
+	var atk_style := ""
+	if skill_id == "magnum_break" or skill_id == "crimson_tempest" or skill_id == "whirlwind_cleave":
+		atk_style = "spin"
+	elif stype == "magic" or stype == "magic_aoe" or stype == "heal" or stype == "buff":
+		atk_style = "cast"
+	elif GameState.job_id == "archer" and (stype == "physical" or stype == "physical_aoe"):
+		atk_style = "ranged"
+	if mob != null and mob.is_alive():
+		var fdir := mob.global_position - global_position
+		fdir.y = 0
+		if fdir.length_squared() > 0.01:
+			sprite.facing_vec = fdir.normalized()
+	sprite.trigger_attack(0.42, atk_style)
 	var elem := str(sk["element"])
 	var elem_col := _element_color(elem)
 
@@ -198,6 +303,9 @@ func _execute_skill(skill_id: String, mob: MonsterEntity, t_pos: Vector3) -> voi
 			var status := "stun" if (sk.has("stun_chance") and randf() < float(sk["stun_chance"])) else ""
 			mob.take_damage(dmg["dmg"], dmg["crit"], self, status)
 		CombatVFX.spawn_burst(get_parent(), mob.global_position, Color(1.0, 0.72, 0.35), 1.6, 20)
+		if GameState.job_id != "archer":
+			CombatVFX.spawn_slash_ribbon(get_parent(), global_position, sprite.facing_vec, Color(1.0, 0.78, 0.36), false)
+		CombatVFX.trigger_hit_stop(get_tree(), 0.038)
 		if camera_rig != null:
 			camera_rig.add_shake(0.28)
 	elif stype == "physical_aoe":
@@ -205,6 +313,10 @@ func _execute_skill(skill_id: String, mob: MonsterEntity, t_pos: Vector3) -> voi
 		var aoe := float(sk.get("aoe", 4.0))
 		var mult := float(sk["mult"]) + float(sk_lv - 1) * float(sk.get("mult_per_lv", 0.2))
 		CombatVFX.spawn_shockwave(get_parent(), center, elem_col, aoe)
+		if skill_id == "magnum_break":
+			CombatVFX.spawn_slash_ribbon(get_parent(), global_position, sprite.facing_vec, Color(1.0, 0.45, 0.18), true)
+			CombatVFX.spawn_ground_decal(get_parent(), center, Color(1.0, 0.38, 0.14), aoe * 0.85)
+		CombatVFX.trigger_hit_stop(get_tree(), 0.048)
 		AudioManager.play_sfx("sfx_spell")
 		if camera_rig != null:
 			camera_rig.add_shake(0.55)
@@ -216,6 +328,7 @@ func _execute_skill(skill_id: String, mob: MonsterEntity, t_pos: Vector3) -> voi
 		var mult := float(sk["mult"]) + float(sk_lv - 1) * float(sk.get("mult_per_lv", 0.25))
 		var hits := int(sk.get("hits", 1))
 		CombatVFX.spawn_bolt_rain(get_parent(), mob.global_position, elem_col, mini(hits, 5))
+		CombatVFX.spawn_ground_decal(get_parent(), mob.global_position, elem_col, 2.2)
 		AudioManager.play_sfx("sfx_spell")
 		var total_dmg := _calc_magic_damage(mob, mult * (1.0 + 0.22 * float(hits - 1)), elem)
 		var status := "freeze" if (sk.has("freeze_chance") and randf() < float(sk["freeze_chance"])) else ""
@@ -228,6 +341,8 @@ func _execute_skill(skill_id: String, mob: MonsterEntity, t_pos: Vector3) -> voi
 		var mult := float(sk["mult"]) + float(sk_lv - 1) * float(sk.get("mult_per_lv", 0.3))
 		CombatVFX.spawn_shockwave(get_parent(), center, elem_col, aoe)
 		CombatVFX.spawn_bolt_rain(get_parent(), center, elem_col, 6)
+		CombatVFX.spawn_ground_decal(get_parent(), center, elem_col, aoe * 0.9)
+		CombatVFX.trigger_hit_stop(get_tree(), 0.045)
 		AudioManager.play_sfx("sfx_spell")
 		if camera_rig != null:
 			camera_rig.add_shake(0.75)
@@ -267,6 +382,9 @@ func _element_color(elem: String) -> Color:
 		"Fire": return Color(1.0, 0.42, 0.16)
 		"Water": return Color(0.35, 0.82, 1.0)
 		"Wind": return Color(0.55, 1.0, 0.65)
+		"Earth": return Color(0.88, 0.68, 0.34)
+		"Poison": return Color(0.56, 1.0, 0.28)
+		"Shadow": return Color(0.78, 0.32, 1.0)
 		"Holy": return Color(1.0, 0.96, 0.62)
 		_: return Color(1.0, 0.84, 0.45)
 
@@ -339,6 +457,9 @@ func _move_to(world_pt: Vector3) -> void:
 
 
 func receive_damage(raw_atk: int, _attacker: Node3D) -> void:
+	if GameState.god_mode:
+		FloatingText.spawn(get_parent(), global_position + Vector3(0, 2.3, 0), "GOD", Color(1.0, 0.72, 1.0))
+		return
 	# FLEE check
 	if randf() < clampf(float(GameState.get_flee()) * 0.004, 0.05, 0.45):
 		FloatingText.spawn(get_parent(), global_position, "MISS", Color(0.55, 0.82, 1.0), 30)
@@ -353,7 +474,7 @@ func receive_damage(raw_atk: int, _attacker: Node3D) -> void:
 	if GameState.hp <= 0:
 		GameState.hp = GameState.get_max_hp()
 		GameState.sp = GameState.get_max_sp()
-		GameState.emit_signal("log_message", "You fainted! Returned safely to Prontera Plaza.", Color(1.0, 0.48, 0.48))
+		GameState.emit_signal("log_message", "You fainted! Returned safely to Marina Bay — Singapore.", Color(1.0, 0.48, 0.48))
 		GameState.emit_signal("zone_change_requested", GameState.save_zone, Vector3(0, 0, 7.5))
 
 
@@ -373,6 +494,8 @@ func _process(delta: float) -> void:
 			GameState.emit_signal("stats_changed")
 
 	# Active Spell Cast progression
+	sprite.is_sitting = is_sitting
+	sprite.is_casting = (casting_skill != "")
 	if casting_skill != "":
 		cast_elapsed += delta
 		var pct := clampf(cast_elapsed / maxf(0.01, cast_total), 0.0, 1.0)
@@ -387,12 +510,13 @@ func _process(delta: float) -> void:
 			_execute_skill(sk, cast_target_mob, cast_target_pos)
 		return
 
-	# Optional WASD direct movement
+	# Optional WASD direct movement (ignored while typing in cheat/chat input)
 	var wasd := Vector3.ZERO
-	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): wasd.z -= 1.0
-	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): wasd.z += 1.0
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): wasd.x -= 1.0
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): wasd.x += 1.0
+	if not (get_viewport().gui_get_focus_owner() is LineEdit):
+		if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): wasd.z -= 1.0
+		if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): wasd.z += 1.0
+		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): wasd.x -= 1.0
+		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): wasd.x += 1.0
 
 	if wasd.length_squared() > 0.01:
 		var cam := get_viewport().get_camera_3d()
@@ -431,11 +555,15 @@ func _process(delta: float) -> void:
 				sprite.is_moving = false
 				if attack_cd <= 0.0:
 					attack_cd = GameState.get_attack_interval()
-					sprite.trigger_attack(0.24)
+					sprite.trigger_attack(0.32)
+					if GameState.job_id == "swordsman" or GameState.job_id == "novice":
+						CombatVFX.spawn_slash_ribbon(get_parent(), global_position, sprite.facing_vec, Color(0.95, 0.90, 0.62), false)
 					var res := _calc_phys_damage(target_monster, 1.0, "Neutral")
 					target_monster.take_damage(res["dmg"], res["crit"], self)
-					if res["crit"] and camera_rig != null:
-						camera_rig.add_shake(0.22)
+					if res["crit"]:
+						CombatVFX.trigger_hit_stop(get_tree(), 0.036)
+						if camera_rig != null:
+							camera_rig.add_shake(0.22)
 	elif path.size() > 0 and path_idx < path.size():
 		var wp := Vector3(path[path_idx].x, 0.0, path[path_idx].y)
 		var diff := wp - global_position

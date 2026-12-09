@@ -13,7 +13,8 @@ var max_hp: int = 65
 var state: AIState = AIState.IDLE
 var target_player: Node3D = null
 
-var sprite: HD2DSprite
+var sprite: RiggedCharacter3D
+var _death_linger: float = 0.0
 var hp_label: Label3D
 var wander_target: Vector3 = Vector3.ZERO
 var state_timer: float = 1.5
@@ -36,18 +37,79 @@ func setup(p_id: String, spawn_pos: Vector3) -> void:
 	max_hp = int(data["hp"])
 	hp = max_hp
 
-	sprite = HD2DSprite.new()
-	sprite.setup(str(data["sprite"]), str(data["normal"]), 4, 2, float(data.get("scale", 1.3)) * 1.45)
+	sprite = RiggedCharacter3D.new()
+	_setup_monster_3d_model(p_id)
 	add_child(sprite)
 
+	if data.get("is_mvp", false):
+		var aura := OmniLight3D.new()
+		aura.light_color = Color(0.95, 0.25, 0.72)
+		aura.light_energy = 3.2
+		aura.omni_range = 7.5
+		aura.position = Vector3(0, 2.2, 0)
+		add_child(aura)
+
 	hp_label = Label3D.new()
-	hp_label.position = Vector3(0, float(data.get("scale", 1.3)) * 1.55 + 0.35, 0)
+	hp_label.position = Vector3(0, (4.3 if data.get("is_mvp", false) else 2.25), 0)
 	hp_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	hp_label.font_size = 36 if data.get("is_mvp", false) else 30
 	hp_label.pixel_size = 0.0085
 	hp_label.outline_size = 10
 	add_child(hp_label)
 	_update_label()
+
+
+func _setup_monster_3d_model(p_id: String) -> void:
+	match p_id:
+		"poring":
+			sprite.setup_slime(Color(1.0, 0.56, 0.72), 1.05)
+		"drops":
+			sprite.setup_slime(Color(1.0, 0.72, 0.30), 1.0)
+		"lunatic":
+			sprite.setup_glb("res://assets/models3d/monsters/Fox.glb", 0.55, "melee", Color(0.95, 0.96, 1.0))
+		"hornet":
+			sprite.setup_glb("res://assets/models3d/monsters/Wasp.glb", 0.75, "melee")
+		"wolf":
+			sprite.setup_glb("res://assets/models3d/monsters/Wolf.glb", 0.78, "melee")
+		"spore":
+			sprite.setup_glb("res://assets/models3d/monsters/Frog.glb", 0.85, "melee", Color(0.95, 0.48, 0.45))
+		"willow":
+			sprite.setup_glb("res://assets/models3d/monsters/Spider.glb", 0.42, "melee", Color(0.65, 0.88, 0.58))
+		"skeleton":
+			sprite.setup_glb("res://assets/models3d/monsters/Skeleton_Warrior.glb", 0.96, "melee")
+		"gargoyle":
+			sprite.setup_glb("res://assets/models3d/monsters/Skeleton_Rogue.glb", 1.06, "melee", Color(0.72, 0.65, 0.92))
+		"dark_lord_mvp", "dark_lord":
+			sprite.setup_glb("res://assets/models3d/monsters/Skeleton_Mage.glb", 1.85, "cast", Color(1.0, 0.72, 0.88))
+		# Sunscorch Wastes
+		"dune_viper":
+			sprite.setup_glb("res://assets/models3d/monsters/Snake_angry.glb", 0.82, "melee", Color(1.0, 0.82, 0.45))
+		"sun_wasp":
+			sprite.setup_glb("res://assets/models3d/monsters/Wasp.glb", 0.90, "melee", Color(1.0, 0.56, 0.26))
+		"sand_stalker":
+			sprite.setup_glb("res://assets/models3d/monsters/Spider.glb", 0.50, "melee", Color(0.95, 0.76, 0.48))
+		"pharaoh_guard":
+			sprite.setup_glb("res://assets/models3d/monsters/Skeleton_Warrior.glb", 1.12, "melee", Color(1.0, 0.86, 0.48))
+		# Frostpeak Glaciers
+		"glacier_slime":
+			sprite.setup_slime(Color(0.45, 0.86, 1.0), 1.25)
+		"direwolf":
+			sprite.setup_glb("res://assets/models3d/monsters/Wolf.glb", 1.05, "melee", Color(0.76, 0.92, 1.0))
+		"frost_stalker":
+			sprite.setup_glb("res://assets/models3d/monsters/Skeleton_Rogue.glb", 1.12, "melee", Color(0.55, 0.88, 1.0))
+		"glacier_boss":
+			sprite.setup_glb("res://assets/models3d/monsters/Skeleton_Mage.glb", 2.0, "cast", Color(0.55, 0.90, 1.0))
+		# Obsidian Caldera
+		"magma_slime":
+			sprite.setup_slime(Color(1.0, 0.36, 0.10), 1.32)
+		"cinder_fang":
+			sprite.setup_glb("res://assets/models3d/monsters/Snake_angry.glb", 0.95, "melee", Color(1.0, 0.35, 0.22))
+		"ashen_reaver":
+			sprite.setup_glb("res://assets/models3d/monsters/Skeleton_Warrior.glb", 1.22, "melee", Color(1.0, 0.42, 0.28))
+		"inferno_boss":
+			sprite.setup_glb("res://assets/models3d/monsters/Skeleton_Mage.glb", 2.15, "cast", Color(1.0, 0.44, 0.22))
+		_:
+			sprite.setup_slime(Color(0.9, 0.6, 0.8), 1.0)
 
 
 func _update_label() -> void:
@@ -103,7 +165,9 @@ func take_damage(amount: int, is_crit: bool, attacker: Node3D, status: String = 
 
 func _die() -> void:
 	state = AIState.DEAD
-	visible = false
+	sprite.trigger_death()
+	hp_label.visible = false
+	_death_linger = 1.05
 	respawn_timer = 45.0 if data.get("is_mvp", false) else 10.0
 
 	var b_exp := int(data["base_exp"])
@@ -112,7 +176,7 @@ func _die() -> void:
 	var z_gain := randi_range(int(z_range[0]), int(z_range[1]))
 	GameState.zeny += z_gain
 	GameState.add_exp(b_exp, j_exp)
-	GameState.emit_signal("log_message", "Defeated %s! +%d Base / +%d Job EXP, +%d Zeny" % [str(data["name"]), b_exp, j_exp, z_gain], Color(0.75, 0.96, 0.72))
+	GameState.emit_signal("log_message", "Defeated %s! +%d Base / +%d Job EXP, +%d Crowns" % [str(data["name"]), b_exp, j_exp, z_gain], Color(0.75, 0.96, 0.72))
 
 	if data.get("is_mvp", false):
 		CombatVFX.spawn_mvp_banner(get_parent(), global_position)
@@ -145,13 +209,19 @@ func _respawn() -> void:
 	stun_timer = 0.0
 	provoke_timer = 0.0
 	summoned_slaves = false
+	sprite.is_dead = false
 	sprite.set_tint(Color.WHITE)
+	hp_label.visible = true
 	visible = true
 	_update_label()
 
 
 func _process(delta: float) -> void:
 	if state == AIState.DEAD:
+		if _death_linger > 0.0:
+			_death_linger -= delta
+			if _death_linger <= 0.0:
+				visible = false
 		respawn_timer -= delta
 		if respawn_timer <= 0.0:
 			_respawn()
@@ -201,6 +271,7 @@ func _process(delta: float) -> void:
 				state_timer = randf_range(1.5, 3.5)
 			else:
 				sprite.is_moving = true
+				sprite.facing_vec = diff.normalized()
 				global_position += diff.normalized() * spd * 0.55 * delta
 				state_timer -= delta
 		AIState.CHASE, AIState.ATTACK:
@@ -213,15 +284,17 @@ func _process(delta: float) -> void:
 			var dist := diff.length()
 			var reach := 2.9 if data.get("is_mvp", false) else 2.0
 
-			# MVP Boss special behaviors: Summon Slaves at 60% HP + Periodic Dark Meteor AoE!
+			# World Boss special behaviors: Summon Guards at 65% HP + Periodic Elemental Nova AoE!
 			if data.get("is_mvp", false):
+				var guard_id := "frost_stalker" if monster_id == "glacier_boss" else ("ashen_reaver" if monster_id == "inferno_boss" else "skeleton")
+				var boss_col := Color(0.35, 0.86, 1.0) if monster_id == "glacier_boss" else (Color(1.0, 0.36, 0.10) if monster_id == "inferno_boss" else Color(0.88, 0.22, 1.0))
 				if not summoned_slaves and hp < int(float(max_hp) * 0.65):
 					summoned_slaves = true
-					GameState.emit_signal("log_message", "Dark Lord [MVP] summons Crypt Skeleton slaves!", Color(1.0, 0.35, 0.78))
-					CombatVFX.spawn_shockwave(get_parent(), global_position, Color(0.85, 0.22, 1.0), 5.5)
+					GameState.emit_signal("log_message", "%s summons royal guards!" % str(data["name"]), boss_col)
+					CombatVFX.spawn_shockwave(get_parent(), global_position, boss_col, 5.5)
 					for off in [Vector3(-3.0, 0, 2.0), Vector3(3.0, 0, 2.0)]:
 						var slave := MonsterEntity.new()
-						slave.setup("skeleton", global_position + off)
+						slave.setup(guard_id, global_position + off)
 						slave.add_to_group("monsters")
 						slave.target_player = target_player
 						slave.state = AIState.CHASE
@@ -229,12 +302,15 @@ func _process(delta: float) -> void:
 				boss_skill_cd -= delta
 				if boss_skill_cd <= 0.0 and dist < 11.0:
 					boss_skill_cd = 6.5
-					sprite.trigger_attack(0.4)
-					CombatVFX.spawn_shockwave(get_parent(), target_player.global_position, Color(1.0, 0.25, 0.45), 4.5)
+					sprite.trigger_attack(0.45, "cast")
+					CombatVFX.spawn_shockwave(get_parent(), target_player.global_position, boss_col, 4.5)
+					CombatVFX.spawn_ground_decal(get_parent(), target_player.global_position, boss_col, 4.0)
 					AudioManager.play_sfx("sfx_spell")
 					if target_player.has_method("receive_damage"):
 						target_player.receive_damage(int(float(data["atk"]) * 1.45), self)
 
+			if diff.length_squared() > 0.01:
+				sprite.facing_vec = diff.normalized()
 			if dist > reach:
 				sprite.is_moving = true
 				global_position += diff.normalized() * spd * delta
@@ -242,6 +318,6 @@ func _process(delta: float) -> void:
 				sprite.is_moving = false
 				if attack_cd <= 0.0:
 					attack_cd = 1.25
-					sprite.trigger_attack(0.32)
+					sprite.trigger_attack(0.38)
 					if target_player.has_method("receive_damage"):
 						target_player.receive_damage(int(data["atk"]), self)

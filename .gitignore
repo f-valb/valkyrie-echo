@@ -1,0 +1,10 @@
+# Godot 4 cache & build outputs
+.godot/
+builds/
+*.tmp
+*.bak
+
+# Intermediate generation scratch files
+assets/raw_gen/
+tools/__pycache__/
+tools/_new_*.txt

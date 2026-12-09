@@ -103,3 +103,78 @@ static func spawn_level_up(parent: Node3D, pos: Vector3, is_job: bool) -> void:
 static func spawn_mvp_banner(parent: Node3D, pos: Vector3) -> void:
 	spawn_shockwave(parent, pos, Color(1.0, 0.84, 0.22), 6.0)
 	FloatingText.spawn(parent, pos + Vector3(0, 1.4, 0), "M V P !!", Color(1.0, 0.88, 0.24), 72, true)
+
+
+static func spawn_slash_ribbon(parent: Node3D, origin: Vector3, forward_dir: Vector3, color: Color = Color(1.0, 0.82, 0.42), is_spin: bool = false) -> void:
+	var holder := Node3D.new()
+	holder.position = origin + Vector3(0, 1.15, 0)
+	var yaw := atan2(forward_dir.x, forward_dir.z) if forward_dir.length_squared() > 0.001 else 0.0
+	holder.rotation.y = yaw
+	if not is_spin:
+		holder.rotation.z = randf_range(-0.42, 0.42)
+	parent.add_child(holder)
+
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	var segs := 28 if is_spin else 16
+	var arc := TAU if is_spin else PI * 0.88
+	var start_a := -arc * 0.5
+	var r_inner := 1.05 if is_spin else 0.72
+	var r_outer := 2.85 if is_spin else 1.85
+	for i in range(segs + 1):
+		var t := float(i) / float(segs)
+		var a := start_a + t * arc
+		var taper := sin(t * PI)
+		var r1 := lerpf(r_outer, r_inner, 0.35 + 0.65 * taper)
+		st.set_uv(Vector2(t, 0.0))
+		st.add_vertex(Vector3(sin(a) * r1, 0.0, cos(a) * r1))
+		st.set_uv(Vector2(t, 1.0))
+		st.add_vertex(Vector3(sin(a) * r_outer, 0.08 * taper, cos(a) * r_outer))
+	st.generate_normals()
+
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	var mat := StandardMaterial3D.new()
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(color.r, color.g, color.b, 0.92)
+	mat.emission_enabled = true
+	mat.emission = color
+	mat.emission_energy_multiplier = 3.6
+	mi.material_override = mat
+	holder.add_child(mi)
+
+	var tw := holder.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(holder, "rotation:y", yaw + (TAU * 0.9 if is_spin else 1.1), 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(holder, "scale", Vector3(1.28, 1.0, 1.28), 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(mat, "albedo_color:a", 0.0, 0.24)
+	tw.chain().tween_callback(holder.queue_free)
+
+
+static func spawn_ground_decal(parent: Node3D, pos: Vector3, color: Color, radius: float = 2.6) -> void:
+	var decal := Decal.new()
+	decal.position = Vector3(pos.x, 0.2, pos.z)
+	decal.size = Vector3(radius * 2.0, 1.6, radius * 2.0)
+	decal.texture_albedo = load("res://assets/textures/magic_circle.png")
+	decal.texture_emission = load("res://assets/textures/magic_circle.png")
+	decal.modulate = Color(color.r, color.g, color.b, 0.78)
+	decal.emission_energy = 1.4
+	decal.albedo_mix = 0.85
+	parent.add_child(decal)
+
+	var tw := decal.create_tween()
+	tw.tween_interval(4.5)
+	tw.tween_property(decal, "modulate:a", 0.0, 2.5)
+	tw.tween_property(decal, "emission_energy", 0.0, 2.5)
+	tw.tween_callback(decal.queue_free)
+
+
+static func trigger_hit_stop(tree: SceneTree, duration: float = 0.042) -> void:
+	if tree == null or Engine.time_scale < 0.5:
+		return
+	Engine.time_scale = 0.14
+	var timer := tree.create_timer(duration, true, false, true)
+	timer.timeout.connect(func(): Engine.time_scale = 1.0)

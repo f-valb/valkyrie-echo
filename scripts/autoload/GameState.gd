@@ -7,6 +7,8 @@ signal zone_change_requested(zone_id: String, spawn_pos: Vector3)
 signal level_up_occurred(is_job: bool, new_lv: int)
 signal job_changed(new_job: String)
 signal mvp_defeated(boss_name: String)
+signal pets_changed
+signal outfit_changed
 
 var player_name: String = "Valkyrie"
 var job_id: String = "novice"
@@ -44,8 +46,43 @@ var hotbar: Array[String] = ["first_aid", "red_potion", "blue_potion", "", "", "
 var current_zone: String = "town"
 var save_zone: String = "town"
 
+# Monster Taming & Companion Pets
+# Each pet: { "uid": int, "monster_id": String, "nickname": String, "lv": int, "bond": int }
+var tamed_pets: Array = []
+var active_pet_uid: int = -1
+var _next_pet_uid: int = 1
+
+# Player Clothes Color customization
+var outfit_color: Color = Color.WHITE
+var outfit_color_name: String = "Default"
+const OUTFIT_COLORS := [
+	{"name": "Default", "color": Color(1.0, 1.0, 1.0)},
+	{"name": "Royal Crimson", "color": Color(1.0, 0.42, 0.44)},
+	{"name": "Sapphire Blue", "color": Color(0.45, 0.72, 1.0)},
+	{"name": "Emerald Forest", "color": Color(0.46, 0.96, 0.62)},
+	{"name": "Imperial Gold", "color": Color(1.0, 0.88, 0.42)},
+	{"name": "Amethyst Violet", "color": Color(0.84, 0.56, 1.0)},
+	{"name": "Sakura Rose", "color": Color(1.0, 0.70, 0.88)},
+	{"name": "Obsidian Shadow", "color": Color(0.42, 0.44, 0.52)},
+	{"name": "Pure Ivory", "color": Color(1.0, 0.98, 0.92)},
+	{"name": "Sunset Amber", "color": Color(1.0, 0.68, 0.36)},
+]
+
+
+func set_outfit_color(col: Color, label: String = "Custom") -> void:
+	outfit_color = col
+	outfit_color_name = label
+	emit_signal("outfit_changed")
+	emit_signal("log_message", "Clothes color changed to %s!" % label, Color(0.95, 0.90, 1.0))
+
+# Cheat / GM system
+var god_mode: bool = false
+var custom_cheats: Dictionary = {}
+const CUSTOM_CHEATS_PATH := "user://custom_cheats.json"
+
 
 func _ready() -> void:
+	_load_custom_cheats()
 	reset_new_game()
 
 
@@ -69,9 +106,15 @@ func reset_new_game() -> void:
 	inventory = [
 		{"id": "red_potion", "qty": 10, "refine": 0, "cards": []},
 		{"id": "blue_potion", "qty": 6, "refine": 0, "cards": []},
+		{"id": "taming_collar", "qty": 5, "refine": 0, "cards": []},
+		{"id": "golden_taming_orb", "qty": 2, "refine": 0, "cards": []},
+		{"id": "pet_treat", "qty": 6, "refine": 0, "cards": []},
 		{"id": "oridecon", "qty": 2, "refine": 0, "cards": []},
 		{"id": "card_poring", "qty": 1, "refine": 0, "cards": []},
 	]
+	tamed_pets = []
+	active_pet_uid = -1
+	_next_pet_uid = 1
 	kafra_storage = []
 	hotbar = ["first_aid", "red_potion", "blue_potion", "", "", ""]
 	hp = get_max_hp()
@@ -155,7 +198,7 @@ func get_atk() -> int:
 		refine_atk = int(w.get("refine", 0)) * (2 + wlv * 2)
 		for cid in w.get("cards", []):
 			card_atk += int(GameData.ITEMS.get(cid, {}).get("atk", 0))
-	return status_atk + weapon_atk + refine_atk + card_atk
+	return status_atk + weapon_atk + refine_atk + card_atk + get_pet_atk_bonus()
 
 
 func get_matk() -> int:
@@ -317,6 +360,33 @@ func change_job(new_job: String) -> bool:
 			learned_skills["arrow_shower"] = 1
 			hotbar[0] = "double_strafe"
 			hotbar[1] = "arrow_shower"
+		"assassin":
+			add_item("shadow_katar", 1)
+			use_or_equip_item(inventory.size() - 1)
+			learned_skills["venom_fang"] = 1
+			learned_skills["shadow_flurry"] = 1
+			learned_skills["crimson_tempest"] = 1
+			hotbar[0] = "venom_fang"
+			hotbar[1] = "shadow_flurry"
+			hotbar[2] = "crimson_tempest"
+		"paladin":
+			add_item("sunblade", 1)
+			use_or_equip_item(inventory.size() - 1)
+			learned_skills["holy_smite"] = 1
+			learned_skills["sanctuary_light"] = 1
+			learned_skills["grand_judgement"] = 1
+			hotbar[0] = "holy_smite"
+			hotbar[1] = "sanctuary_light"
+			hotbar[2] = "grand_judgement"
+		"berserker":
+			add_item("iron_battleaxe", 1)
+			use_or_equip_item(inventory.size() - 1)
+			learned_skills["skull_cleave"] = 1
+			learned_skills["whirlwind_cleave"] = 1
+			learned_skills["earthshaker"] = 1
+			hotbar[0] = "skull_cleave"
+			hotbar[1] = "whirlwind_cleave"
+			hotbar[2] = "earthshaker"
 	hp = get_max_hp()
 	sp = get_max_sp()
 	emit_signal("job_changed", new_job)
@@ -456,7 +526,7 @@ func refine_equipment(slot_name: String) -> String:
 	var ore_id := "oridecon" if slot_name == "weapon" else "elunium"
 	var cost := 200 + cur_ref * 150
 	if zeny < cost:
-		return "Need %d Zeny to refine." % cost
+		return "Need %d Crowns to refine." % cost
 	if not consume_item_by_id(ore_id, 1):
 		return "Need 1x %s to refine." % GameData.ITEMS[ore_id]["name"]
 	zeny -= cost
@@ -480,10 +550,341 @@ func buy_item(item_id: String) -> bool:
 		return false
 	var price := int(item_def["price"])
 	if zeny < price:
-		emit_signal("log_message", "Not enough Zeny (%d needed)." % price, Color(1.0, 0.5, 0.5))
+		emit_signal("log_message", "Not enough Crowns (%d needed)." % price, Color(1.0, 0.5, 0.5))
 		return false
 	zeny -= price
 	add_item(item_id, 1)
 	AudioManager.play_sfx("sfx_click")
 	emit_signal("stats_changed")
 	return true
+
+
+# ==============================================================================
+# CHEAT / GM COMMAND SYSTEM & CUSTOM CHEAT CODE REGISTRY
+# ==============================================================================
+func _load_custom_cheats() -> void:
+	custom_cheats = {
+		"valkyrie": "@maxlevel; @allskills; @maxstats; @gold 999999",
+		"rosebud": "@gold 50000",
+	}
+	if not FileAccess.file_exists(CUSTOM_CHEATS_PATH):
+		return
+	var f := FileAccess.open(CUSTOM_CHEATS_PATH, FileAccess.READ)
+	if f == null:
+		return
+	var parsed = JSON.parse_string(f.get_as_text())
+	if typeof(parsed) == TYPE_DICTIONARY:
+		for k in parsed.keys():
+			custom_cheats[str(k).to_lower()] = str(parsed[k])
+
+
+func _save_custom_cheats() -> void:
+	var f := FileAccess.open(CUSTOM_CHEATS_PATH, FileAccess.WRITE)
+	if f != null:
+		f.store_string(JSON.stringify(custom_cheats, "\t"))
+
+
+func register_custom_cheat(code: String, action_cmd: String) -> bool:
+	var clean_code := code.strip_edges().to_lower().trim_prefix("@").trim_prefix("/")
+	var clean_cmd := action_cmd.strip_edges()
+	if clean_code == "" or clean_cmd == "":
+		return false
+	custom_cheats[clean_code] = clean_cmd
+	_save_custom_cheats()
+	emit_signal("log_message", "[CHEAT] Added custom code '%s' -> %s" % [clean_code, clean_cmd], Color(0.55, 1.0, 0.72))
+	return true
+
+
+func remove_custom_cheat(code: String) -> bool:
+	var clean_code := code.strip_edges().to_lower().trim_prefix("@").trim_prefix("/")
+	if not custom_cheats.has(clean_code):
+		return false
+	custom_cheats.erase(clean_code)
+	_save_custom_cheats()
+	emit_signal("log_message", "[CHEAT] Removed custom code '%s'." % clean_code, Color(1.0, 0.78, 0.45))
+	return true
+
+
+func cheat_max_level(target_base: int = 99, target_job: int = 50) -> void:
+	base_lv = clampi(target_base, 1, 99)
+	job_lv = clampi(target_job, 1, 50)
+	base_exp = 0
+	job_exp = 0
+	stat_points = maxi(stat_points, 999)
+	skill_points = maxi(skill_points, 99)
+	hp = get_max_hp()
+	sp = get_max_sp()
+	AudioManager.play_sfx("sfx_levelup")
+	emit_signal("level_up_occurred", false, base_lv)
+	emit_signal("stats_changed")
+	emit_signal("log_message", "[CHEAT] Set to Base Lv %d / Job Lv %d (HP/SP maxed)!" % [base_lv, job_lv], Color(1.0, 0.90, 0.35))
+
+
+func cheat_all_skills() -> void:
+	for sk_id in GameData.SKILLS.keys():
+		var max_lv := int(GameData.SKILLS[sk_id].get("max_lv", 10))
+		learned_skills[sk_id] = max_lv
+	# Populate hotbar with top active skills if slots are empty
+	var priority := ["bash", "magnum_break", "fire_bolt", "cold_bolt", "storm_gust", "double_strafe", "arrow_shower", "first_aid"]
+	for sk_id in priority:
+		if not hotbar.has(sk_id):
+			for i in range(hotbar.size()):
+				if hotbar[i] == "":
+					hotbar[i] = sk_id
+					break
+	AudioManager.play_sfx("sfx_levelup")
+	emit_signal("stats_changed")
+	emit_signal("inventory_changed")
+	emit_signal("log_message", "[CHEAT] Unlocked ALL %d skills at max level!" % GameData.SKILLS.size(), Color(0.55, 0.95, 1.0))
+
+
+func cheat_max_stats(val: int = 99) -> void:
+	var v := clampi(val, 1, 99)
+	for k in ["str", "agi", "vit", "int", "dex", "luk"]:
+		stats[k] = v
+	hp = get_max_hp()
+	sp = get_max_sp()
+	AudioManager.play_sfx("sfx_levelup")
+	emit_signal("stats_changed")
+	emit_signal("log_message", "[CHEAT] All primary stats set to %d!" % v, Color(1.0, 0.85, 0.35))
+
+
+func cheat_all_items() -> void:
+	for iid in GameData.ITEMS.keys():
+		var itype := str(GameData.ITEMS[iid].get("type", ""))
+		var qty := 20 if (itype == "consumable" or itype == "material" or itype == "taming" or itype == "pet_food") else 1
+		add_item(iid, qty)
+	AudioManager.play_sfx("sfx_card_drop")
+	emit_signal("log_message", "[CHEAT] Added all items, ores, cards, and gear to inventory!", Color(1.0, 0.88, 0.35))
+
+
+func execute_cheat(raw_input: String, _depth: int = 0) -> bool:
+	var trimmed := raw_input.strip_edges()
+	if trimmed == "":
+		return false
+	if _depth > 4:
+		emit_signal("log_message", "[CHEAT] Recursion limit reached.", Color(1.0, 0.45, 0.45))
+		return false
+
+	# Support semicolon-chained commands (e.g. "@maxlevel; @allskills")
+	if ";" in trimmed:
+		var any_ok := false
+		for part in trimmed.split(";", false):
+			if execute_cheat(part, _depth + 1):
+				any_ok = true
+		return any_ok
+
+	var parts := trimmed.split(" ", false)
+	if parts.is_empty():
+		return false
+	var cmd := parts[0].to_lower().trim_prefix("@").trim_prefix("/")
+	var args := parts.slice(1)
+
+	# Check user's custom cheat registry first
+	if custom_cheats.has(cmd):
+		return execute_cheat(str(custom_cheats[cmd]), _depth + 1)
+
+	match cmd:
+		"maxlevel", "maxlv", "lv99", "levelmax":
+			cheat_max_level(99, 50)
+			return true
+		"blvl", "baselevel":
+			var lv := int(args[0]) if args.size() >= 1 else 99
+			cheat_max_level(lv, job_lv)
+			return true
+		"jlvl", "joblevel":
+			var jv := int(args[0]) if args.size() >= 1 else 50
+			cheat_max_level(base_lv, jv)
+			return true
+		"allskills", "allskill", "maxskills":
+			cheat_all_skills()
+			return true
+		"maxstats", "allstats":
+			var sv := int(args[0]) if args.size() >= 1 else 99
+			cheat_max_stats(sv)
+			return true
+		"zeny", "gold", "money", "crowns":
+			var amt := int(args[0]) if args.size() >= 1 else 100000
+			zeny += amt
+			AudioManager.play_sfx("sfx_click")
+			emit_signal("stats_changed")
+			emit_signal("log_message", "[CHEAT] Added +%d Crowns (Total: %d cr)." % [amt, zeny], Color(1.0, 0.90, 0.35))
+			return true
+		"god", "godmode":
+			god_mode = not god_mode
+			if god_mode:
+				hp = get_max_hp()
+				sp = get_max_sp()
+			emit_signal("stats_changed")
+			emit_signal("log_message", "[CHEAT] God Mode: %s" % ("ON (Invincible + Infinite SP)" if god_mode else "OFF"), Color(1.0, 0.55, 0.95))
+			return true
+		"heal":
+			hp = get_max_hp()
+			sp = get_max_sp()
+			emit_signal("stats_changed")
+			emit_signal("log_message", "[CHEAT] Fully restored HP & SP.", Color(0.45, 1.0, 0.55))
+			return true
+		"job":
+			if args.size() >= 1 and GameData.CLASSES.has(args[0].to_lower()):
+				change_job(args[0].to_lower())
+				return true
+			emit_signal("log_message", "Usage: @job <novice|swordsman|mage|archer|assassin|paladin|berserker>", Color(1.0, 0.65, 0.45))
+			return false
+		"warp":
+			if args.size() >= 1 and GameData.ZONES.has(args[0].to_lower()):
+				var zid := args[0].to_lower()
+				var sp_pos := Vector3(0, 0, 7.5)
+				match zid:
+					"town": sp_pos = Vector3(0, 0, 7.5)
+					"manila": sp_pos = Vector3(0, 0, 12)
+					"meadow": sp_pos = Vector3(0, 0, 0)
+					"woods": sp_pos = Vector3(-4, 0, 2)
+					"desert": sp_pos = Vector3(0, 0, 12)
+					"crypt": sp_pos = Vector3(0, 0, 12)
+					"glacier": sp_pos = Vector3(0, 0, 14)
+					"volcano": sp_pos = Vector3(0, 0, 15)
+				emit_signal("zone_change_requested", zid, sp_pos)
+				return true
+			emit_signal("log_message", "Usage: @warp <town|manila|meadow|woods|desert|crypt|glacier|volcano>", Color(1.0, 0.65, 0.45))
+			return false
+		"item":
+			if args.size() >= 1 and GameData.ITEMS.has(args[0].to_lower()):
+				var iid := args[0].to_lower()
+				var qty := int(args[1]) if args.size() >= 2 else 1
+				add_item(iid, maxi(1, qty))
+				emit_signal("log_message", "[CHEAT] Added %dx %s." % [maxi(1, qty), GameData.ITEMS[iid]["name"]], Color(0.55, 1.0, 0.72))
+				return true
+			emit_signal("log_message", "Usage: @item <item_id> [qty]  (or @allitems)", Color(1.0, 0.65, 0.45))
+			return false
+		"allitems":
+			cheat_all_items()
+			return true
+		"tame":
+			var mid := args[0].to_lower() if args.size() >= 1 else "lunatic"
+			if GameData.MONSTERS.has(mid):
+				var p := add_tamed_pet(mid)
+				summon_pet(int(p["uid"]))
+				emit_signal("log_message", "[CHEAT] Tamed & summoned %s!" % str(p["nickname"]), Color(1.0, 0.78, 0.92))
+				return true
+			emit_signal("log_message", "Usage: @tame <poring|lunatic|wolf|direwolf|dune_viper|glacier_slime|magma_slime|...>", Color(1.0, 0.65, 0.45))
+			return false
+		"addcheat":
+			if args.size() >= 2:
+				return register_custom_cheat(args[0], " ".join(args.slice(1)))
+			emit_signal("log_message", "Usage: @addcheat <code> <commands...>  (e.g. @addcheat op @maxlevel; @allskills)", Color(1.0, 0.65, 0.45))
+			return false
+		"delcheat":
+			if args.size() >= 1:
+				return remove_custom_cheat(args[0])
+			return false
+		"help", "cheats":
+			emit_signal("log_message", "GM Commands: @maxlevel, @allskills, @maxstats, @gold [amt], @god, @heal, @job <class>, @warp <zone>, @allitems, @addcheat <code> <cmds>", Color(0.65, 0.92, 1.0))
+			if not custom_cheats.is_empty():
+				emit_signal("log_message", "Custom codes: " + ", ".join(custom_cheats.keys()), Color(0.65, 1.0, 0.75))
+			return true
+
+	emit_signal("log_message", "Unknown cheat '%s'. Type @help or press F12 for Cheats panel." % cmd, Color(1.0, 0.55, 0.45))
+	return false
+
+
+# === MONSTER TAMING & PET MANAGEMENT ===
+func has_item(item_id: String) -> bool:
+	return count_item(item_id) > 0
+
+
+func consume_item(item_id: String, qty: int = 1) -> bool:
+	return consume_item_by_id(item_id, qty)
+
+
+func get_best_taming_item() -> String:
+	if has_item("taming_collar"):
+		return "taming_collar"
+	if has_item("golden_taming_orb"):
+		return "golden_taming_orb"
+	return ""
+
+
+func add_tamed_pet(monster_id: String) -> Dictionary:
+	var mdata: Dictionary = GameData.MONSTERS.get(monster_id, {})
+	var pet := {
+		"uid": _next_pet_uid,
+		"monster_id": monster_id,
+		"nickname": str(mdata.get("name", monster_id)),
+		"lv": maxi(1, int(mdata.get("lv", 1))),
+		"bond": 35,
+	}
+	_next_pet_uid += 1
+	tamed_pets.append(pet)
+	emit_signal("pets_changed")
+	return pet
+
+
+func get_active_pet() -> Dictionary:
+	for p in tamed_pets:
+		if int(p["uid"]) == active_pet_uid:
+			return p
+	return {}
+
+
+func get_pet_bond_label(bond: int) -> String:
+	if bond >= 85:
+		return "Devoted"
+	if bond >= 55:
+		return "Loyal"
+	return "Cordial"
+
+
+func get_pet_atk_bonus() -> int:
+	var p := get_active_pet()
+	if p.is_empty():
+		return 0
+	return 8 + int(p["lv"]) / 2 + int(p["bond"]) / 5
+
+
+func summon_pet(uid: int) -> void:
+	for p in tamed_pets:
+		if int(p["uid"]) == uid:
+			active_pet_uid = uid
+			AudioManager.play_sfx("sfx_cast")
+			emit_signal("log_message", "Summoned companion pet: %s (Lv %d — %s)!" % [str(p["nickname"]), int(p["lv"]), get_pet_bond_label(int(p["bond"]))], Color(1.0, 0.80, 0.94))
+			emit_signal("pets_changed")
+			emit_signal("stats_changed")
+			return
+
+
+func dismiss_pet() -> void:
+	if active_pet_uid != -1:
+		active_pet_uid = -1
+		emit_signal("log_message", "Dismissed companion pet to rest.", Color(0.75, 0.85, 0.95))
+		emit_signal("pets_changed")
+		emit_signal("stats_changed")
+
+
+func feed_pet(uid: int) -> bool:
+	if not consume_item("pet_treat", 1):
+		emit_signal("log_message", "You need a Savory Pet Treat! Buy one at the Marina Bay Quartermaster.", Color(1.0, 0.65, 0.45))
+		return false
+	for p in tamed_pets:
+		if int(p["uid"]) == uid:
+			p["bond"] = mini(100, int(p["bond"]) + 25)
+			p["lv"] = mini(99, int(p["lv"]) + 1)
+			AudioManager.play_sfx("sfx_levelup")
+			emit_signal("log_message", "Fed %s! Bond is now %d/100 (%s, Lv %d)!" % [str(p["nickname"]), int(p["bond"]), get_pet_bond_label(int(p["bond"])), int(p["lv"])], Color(1.0, 0.86, 0.48))
+			emit_signal("pets_changed")
+			emit_signal("stats_changed")
+			return true
+	return false
+
+
+func release_pet(uid: int) -> void:
+	for i in range(tamed_pets.size()):
+		if int(tamed_pets[i]["uid"]) == uid:
+			var pname := str(tamed_pets[i]["nickname"])
+			tamed_pets.remove_at(i)
+			if active_pet_uid == uid:
+				active_pet_uid = -1
+			emit_signal("log_message", "Released %s back into the wild." % pname, Color(0.80, 0.78, 0.88))
+			emit_signal("pets_changed")
+			emit_signal("stats_changed")
+			return
+
