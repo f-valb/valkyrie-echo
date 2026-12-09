@@ -1,0 +1,470 @@
+class_name PlayerController
+extends Node3D
+
+signal npc_interacted(npc: NPCEntity)
+
+var sprite: HD2DSprite
+var grid: AStarGrid2D
+var path: PackedVector2Array = []
+var path_idx: int = 0
+var move_speed: float = 6.8
+
+var target_monster: MonsterEntity = null
+var attack_cd: float = 0.0
+var acd_timer: float = 0.0
+var regen_timer: float = 0.0
+var is_sitting: bool = false
+
+# Spell Casting state (RO ground magic circle + cast bar!)
+var casting_skill: String = ""
+var cast_elapsed: float = 0.0
+var cast_total: float = 0.0
+var cast_target_pos: Vector3 = Vector3.ZERO
+var cast_target_mob: MonsterEntity = null
+var cast_circle: MeshInstance3D
+var cast_bar_lbl: Label3D
+var click_marker: MeshInstance3D
+
+var camera_rig: IsometricCamera
+
+
+func _ready() -> void:
+	add_to_group("player")
+	sprite = HD2DSprite.new()
+	add_child(sprite)
+	_refresh_job_sprite()
+
+	# Cast-time rotating arcane circle under player
+	cast_circle = MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(3.4, 3.4)
+	cast_circle.mesh = q
+	cast_circle.rotation_degrees.x = -90.0
+	cast_circle.position.y = 0.07
+	var cmat := ShaderMaterial.new()
+	cmat.shader = load("res://shaders/magic_circle.gdshader")
+	cmat.set_shader_parameter("circle_tex", load("res://assets/textures/magic_circle.png"))
+	cmat.set_shader_parameter("rune_color", Color(0.42, 0.86, 1.0, 0.95))
+	cast_circle.material_override = cmat
+	cast_circle.visible = false
+	add_child(cast_circle)
+
+	# Overhead cast bar label
+	cast_bar_lbl = Label3D.new()
+	cast_bar_lbl.position = Vector3(0, 2.75, 0)
+	cast_bar_lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	cast_bar_lbl.font_size = 24
+	cast_bar_lbl.outline_size = 7
+	cast_bar_lbl.modulate = Color(0.55, 0.92, 1.0)
+	cast_bar_lbl.visible = false
+	add_child(cast_bar_lbl)
+
+	# Click-to-move destination ring
+	click_marker = MeshInstance3D.new()
+	var cm := QuadMesh.new()
+	cm.size = Vector2(1.0, 1.0)
+	click_marker.mesh = cm
+	click_marker.rotation_degrees.x = -90.0
+	click_marker.position.y = 0.05
+	var mmat := ShaderMaterial.new()
+	mmat.shader = load("res://shaders/magic_circle.gdshader")
+	mmat.set_shader_parameter("circle_tex", load("res://assets/textures/magic_circle.png"))
+	mmat.set_shader_parameter("rune_color", Color(0.55, 1.0, 0.65, 0.85))
+	click_marker.material_override = mmat
+	click_marker.visible = false
+	get_parent().call_deferred("add_child", click_marker)
+
+	GameState.job_changed.connect(func(_j): _refresh_job_sprite())
+	GameState.level_up_occurred.connect(func(is_j, _lv): CombatVFX.spawn_level_up(get_parent(), global_position, is_j))
+
+
+func _refresh_job_sprite() -> void:
+	var cls: Dictionary = GameData.CLASSES[GameState.job_id]
+	sprite.setup(str(cls["sprite"]), str(cls["normal"]), 4, 8, 2.25)
+
+
+func set_grid(p_grid: AStarGrid2D) -> void:
+	grid = p_grid
+	path.clear()
+	target_monster = null
+	casting_skill = ""
+	cast_circle.visible = false
+	cast_bar_lbl.visible = false
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		_handle_left_click(event.position)
+	elif event is InputEventKey and event.pressed and not event.echo:
+		match event.keycode:
+			KEY_1: trigger_hotbar(0)
+			KEY_2: trigger_hotbar(1)
+			KEY_3: trigger_hotbar(2)
+			KEY_4: trigger_hotbar(3)
+			KEY_5: trigger_hotbar(4)
+			KEY_6: trigger_hotbar(5)
+			KEY_C, KEY_INSERT:
+				is_sitting = not is_sitting
+				FloatingText.spawn(get_parent(), global_position, "Sitting (2x Regen)" if is_sitting else "Standing", Color(0.75, 0.95, 1.0), 26)
+
+
+func trigger_hotbar(idx: int) -> void:
+	if idx < 0 or idx >= GameState.hotbar.size():
+		return
+	var id := GameState.hotbar[idx]
+	if id == "":
+		return
+	if GameData.ITEMS.has(id):
+		if GameState.use_item_by_id(id):
+			FloatingText.spawn(get_parent(), global_position, "+HP/SP", Color(0.45, 1.0, 0.62), 30)
+	elif GameData.SKILLS.has(id):
+		try_cast_skill(id)
+
+
+func try_cast_skill(skill_id: String) -> void:
+	if casting_skill != "" or acd_timer > 0.0:
+		return
+	var sk_lv := int(GameState.learned_skills.get(skill_id, 0))
+	if sk_lv <= 0:
+		GameState.emit_signal("log_message", "Learn %s in Skills (Alt+S) first." % GameData.SKILLS[skill_id]["name"], Color(1.0, 0.65, 0.45))
+		return
+	var sk: Dictionary = GameData.SKILLS[skill_id]
+	var sp_cost := int(sk["sp"])
+	if GameState.sp < sp_cost:
+		FloatingText.spawn(get_parent(), global_position, "Low SP!", Color(0.45, 0.72, 1.0), 28)
+		return
+
+	var stype := str(sk["type"])
+	var mob: MonsterEntity = target_monster
+	if (stype == "physical" or stype == "magic" or stype == "debuff") and (mob == null or not mob.is_alive()):
+		mob = _find_nearest_monster(float(sk["range"]) + 4.0)
+		if mob == null:
+			FloatingText.spawn(get_parent(), global_position, "No Target!", Color(1.0, 0.6, 0.5), 28)
+			return
+		target_monster = mob
+
+	var t_pos := mob.global_position if mob != null else global_position
+	var ctime := GameData.calc_cast_time(float(sk["cast"]), GameState.get_total_stat("dex"))
+	is_sitting = false
+	path.clear()
+
+	if ctime <= 0.06:
+		_execute_skill(skill_id, mob, t_pos)
+	else:
+		casting_skill = skill_id
+		cast_elapsed = 0.0
+		cast_total = ctime
+		cast_target_mob = mob
+		cast_target_pos = t_pos
+		cast_circle.visible = true
+		cast_bar_lbl.visible = true
+		AudioManager.play_sfx("sfx_cast")
+
+
+func _execute_skill(skill_id: String, mob: MonsterEntity, t_pos: Vector3) -> void:
+	var sk: Dictionary = GameData.SKILLS[skill_id]
+	var sk_lv := maxi(1, int(GameState.learned_skills.get(skill_id, 1)))
+	GameState.sp = maxi(0, GameState.sp - int(sk["sp"]))
+	acd_timer = float(sk["acd"])
+	sprite.trigger_attack(0.32)
+
+	var stype := str(sk["type"])
+	var elem := str(sk["element"])
+	var elem_col := _element_color(elem)
+
+	if stype == "heal":
+		var heal := int(float(sk["power"]) * float(sk_lv) + float(GameState.get_total_stat("int")) * 2.5)
+		GameState.hp = mini(GameState.get_max_hp(), GameState.hp + heal)
+		CombatVFX.spawn_burst(get_parent(), global_position, Color(0.45, 1.0, 0.65), 1.4, 22, 0.8)
+		FloatingText.spawn(get_parent(), global_position, "+%d HP" % heal, Color(0.42, 1.0, 0.58), 38)
+		AudioManager.play_sfx("sfx_cast")
+	elif stype == "buff":
+		if skill_id == "endure":
+			GameState.buff_endure = 15.0
+			FloatingText.spawn(get_parent(), global_position, "ENDURE!", Color(0.95, 0.85, 0.45), 34)
+		elif skill_id == "improve_conc":
+			GameState.buff_conc = 25.0
+			FloatingText.spawn(get_parent(), global_position, "CONCENTRATION!", Color(0.55, 1.0, 0.62), 34)
+		CombatVFX.spawn_shockwave(get_parent(), global_position, Color(0.95, 0.9, 0.45), 2.5)
+		AudioManager.play_sfx("sfx_cast")
+	elif stype == "debuff" and mob != null and mob.is_alive():
+		mob.take_damage(1, false, self, "provoke")
+		CombatVFX.spawn_burst(get_parent(), mob.global_position, Color(1.0, 0.35, 0.35), 1.5, 16)
+	elif stype == "physical" and mob != null and mob.is_alive():
+		var mult := float(sk["mult"]) + float(sk_lv - 1) * float(sk.get("mult_per_lv", 0.2))
+		var hits := int(sk.get("hits", 1))
+		for _h in range(hits):
+			var dmg := _calc_phys_damage(mob, mult, elem)
+			var status := "stun" if (sk.has("stun_chance") and randf() < float(sk["stun_chance"])) else ""
+			mob.take_damage(dmg["dmg"], dmg["crit"], self, status)
+		CombatVFX.spawn_burst(get_parent(), mob.global_position, Color(1.0, 0.72, 0.35), 1.6, 20)
+		if camera_rig != null:
+			camera_rig.add_shake(0.28)
+	elif stype == "physical_aoe":
+		var center := global_position if skill_id == "magnum_break" else t_pos
+		var aoe := float(sk.get("aoe", 4.0))
+		var mult := float(sk["mult"]) + float(sk_lv - 1) * float(sk.get("mult_per_lv", 0.2))
+		CombatVFX.spawn_shockwave(get_parent(), center, elem_col, aoe)
+		AudioManager.play_sfx("sfx_spell")
+		if camera_rig != null:
+			camera_rig.add_shake(0.55)
+		for m in get_tree().get_nodes_in_group("monsters"):
+			if m is MonsterEntity and m.is_alive() and m.global_position.distance_to(center) <= aoe:
+				var dmg := _calc_phys_damage(m, mult, elem)
+				m.take_damage(dmg["dmg"], dmg["crit"], self)
+	elif stype == "magic" and mob != null and mob.is_alive():
+		var mult := float(sk["mult"]) + float(sk_lv - 1) * float(sk.get("mult_per_lv", 0.25))
+		var hits := int(sk.get("hits", 1))
+		CombatVFX.spawn_bolt_rain(get_parent(), mob.global_position, elem_col, mini(hits, 5))
+		AudioManager.play_sfx("sfx_spell")
+		var total_dmg := _calc_magic_damage(mob, mult * (1.0 + 0.22 * float(hits - 1)), elem)
+		var status := "freeze" if (sk.has("freeze_chance") and randf() < float(sk["freeze_chance"])) else ""
+		mob.take_damage(total_dmg, false, self, status)
+		if camera_rig != null:
+			camera_rig.add_shake(0.32)
+	elif stype == "magic_aoe":
+		var center := mob.global_position if (mob != null and mob.is_alive()) else t_pos
+		var aoe := float(sk.get("aoe", 4.8))
+		var mult := float(sk["mult"]) + float(sk_lv - 1) * float(sk.get("mult_per_lv", 0.3))
+		CombatVFX.spawn_shockwave(get_parent(), center, elem_col, aoe)
+		CombatVFX.spawn_bolt_rain(get_parent(), center, elem_col, 6)
+		AudioManager.play_sfx("sfx_spell")
+		if camera_rig != null:
+			camera_rig.add_shake(0.75)
+		for m in get_tree().get_nodes_in_group("monsters"):
+			if m is MonsterEntity and m.is_alive() and m.global_position.distance_to(center) <= aoe:
+				var dmg := _calc_magic_damage(m, mult, elem)
+				var status := "freeze" if (sk.has("freeze_chance") and randf() < float(sk["freeze_chance"])) else ""
+				m.take_damage(dmg, false, self, status)
+
+	GameState.emit_signal("stats_changed")
+
+
+func _calc_phys_damage(mob: MonsterEntity, skill_mult: float, atk_elem: String) -> Dictionary:
+	var is_crit := randf() * 100.0 < GameState.get_crit()
+	var atk := float(GameState.get_atk()) * randf_range(0.92, 1.08)
+	if is_crit:
+		atk = float(GameState.get_atk()) * 1.45
+	var size_m := GameData.get_size_multiplier(GameState.get_weapon_type(), str(mob.data["size"]))
+	var elem_m := GameData.get_element_multiplier(atk_elem, str(mob.data["element"]))
+	var card_m := GameState.get_card_multiplier_for(mob.data)
+	var def_val := float(mob.data["def"]) * (0.7 if mob.provoke_timer > 0.0 else 1.0)
+	var def_red := 1.0 if is_crit else maxf(0.15, 1.0 - def_val / 100.0)
+	var final_dmg := maxi(1, int(atk * skill_mult * size_m * elem_m * card_m * def_red))
+	return {"dmg": final_dmg, "crit": is_crit}
+
+
+func _calc_magic_damage(mob: MonsterEntity, skill_mult: float, atk_elem: String) -> int:
+	var matk := float(GameState.get_matk()) * randf_range(0.94, 1.08)
+	var elem_m := GameData.get_element_multiplier(atk_elem, str(mob.data["element"]))
+	var card_m := GameState.get_card_multiplier_for(mob.data)
+	var mdef_red := maxf(0.2, 1.0 - float(mob.data["mdef"]) / 110.0)
+	return maxi(1, int(matk * skill_mult * elem_m * card_m * mdef_red))
+
+
+func _element_color(elem: String) -> Color:
+	match elem:
+		"Fire": return Color(1.0, 0.42, 0.16)
+		"Water": return Color(0.35, 0.82, 1.0)
+		"Wind": return Color(0.55, 1.0, 0.65)
+		"Holy": return Color(1.0, 0.96, 0.62)
+		_: return Color(1.0, 0.84, 0.45)
+
+
+func _find_nearest_monster(max_dist: float) -> MonsterEntity:
+	var best: MonsterEntity = null
+	var best_d := max_dist
+	for m in get_tree().get_nodes_in_group("monsters"):
+		if m is MonsterEntity and m.is_alive():
+			var d := global_position.distance_to(m.global_position)
+			if d < best_d:
+				best_d = d
+				best = m
+	return best
+
+
+func _handle_left_click(screen_pos: Vector2) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var ray_orig := cam.project_ray_origin(screen_pos)
+	var ray_dir := cam.project_ray_normal(screen_pos)
+
+	# 1. Check NPC click
+	for n in get_tree().get_nodes_in_group("npcs"):
+		if n is NPCEntity and _ray_near_point(ray_orig, ray_dir, n.global_position + Vector3(0, 1.0, 0), 1.35):
+			emit_signal("npc_interacted", n)
+			return
+
+	# 2. Check Monster click
+	for m in get_tree().get_nodes_in_group("monsters"):
+		if m is MonsterEntity and m.is_alive():
+			var hit_r := 2.4 if m.data.get("is_mvp", false) else 1.35
+			if _ray_near_point(ray_orig, ray_dir, m.global_position + Vector3(0, 1.0, 0), hit_r):
+				target_monster = m
+				is_sitting = false
+				return
+
+	# 3. Ground Plane Click-to-Move (y = 0)
+	if absf(ray_dir.y) > 0.001:
+		var t := -ray_orig.y / ray_dir.y
+		if t > 0.0:
+			var hit_pt := ray_orig + ray_dir * t
+			target_monster = null
+			is_sitting = false
+			_move_to(hit_pt)
+
+
+func _ray_near_point(orig: Vector3, dir: Vector3, pt: Vector3, radius: float) -> bool:
+	var v := pt - orig
+	var proj := v.dot(dir)
+	if proj < 0.0:
+		return false
+	var closest := orig + dir * proj
+	return closest.distance_to(pt) <= radius
+
+
+func _move_to(world_pt: Vector3) -> void:
+	if grid == null:
+		return
+	var s := Vector2i(clampi(int(round(global_position.x)), -27, 26), clampi(int(round(global_position.z)), -27, 26))
+	var e := Vector2i(clampi(int(round(world_pt.x)), -27, 26), clampi(int(round(world_pt.z)), -27, 26))
+	if grid.is_point_solid(e):
+		return
+	path = grid.get_point_path(s, e)
+	path_idx = 0
+	if click_marker != null:
+		click_marker.position = Vector3(e.x, 0.05, e.y)
+		click_marker.visible = true
+
+
+func receive_damage(raw_atk: int, _attacker: Node3D) -> void:
+	# FLEE check
+	if randf() < clampf(float(GameState.get_flee()) * 0.004, 0.05, 0.45):
+		FloatingText.spawn(get_parent(), global_position, "MISS", Color(0.55, 0.82, 1.0), 30)
+		return
+	var hard_red := 1.0 - float(GameState.get_hard_def()) / 100.0
+	var dmg := maxi(1, int(float(raw_atk) * hard_red) - GameState.get_soft_def())
+	GameState.hp = maxi(0, GameState.hp - dmg)
+	sprite.trigger_hit_flash()
+	FloatingText.spawn(get_parent(), global_position, "-%d" % dmg, Color(1.0, 0.32, 0.32), 36)
+	GameState.emit_signal("stats_changed")
+
+	if GameState.hp <= 0:
+		GameState.hp = GameState.get_max_hp()
+		GameState.sp = GameState.get_max_sp()
+		GameState.emit_signal("log_message", "You fainted! Returned safely to Prontera Plaza.", Color(1.0, 0.48, 0.48))
+		GameState.emit_signal("zone_change_requested", GameState.save_zone, Vector3(0, 0, 7.5))
+
+
+func _process(delta: float) -> void:
+	if attack_cd > 0.0:
+		attack_cd -= delta
+	if acd_timer > 0.0:
+		acd_timer -= delta
+
+	# Natural HP/SP Regeneration (doubled when sitting, classic RO!)
+	regen_timer += delta * (2.4 if is_sitting else 1.0)
+	if regen_timer >= 2.2:
+		regen_timer = 0.0
+		if GameState.hp < GameState.get_max_hp() or GameState.sp < GameState.get_max_sp():
+			GameState.hp = mini(GameState.get_max_hp(), GameState.hp + maxi(3, int(GameState.get_max_hp() * 0.03)))
+			GameState.sp = mini(GameState.get_max_sp(), GameState.sp + maxi(2, int(GameState.get_max_sp() * 0.04)))
+			GameState.emit_signal("stats_changed")
+
+	# Active Spell Cast progression
+	if casting_skill != "":
+		cast_elapsed += delta
+		var pct := clampf(cast_elapsed / maxf(0.01, cast_total), 0.0, 1.0)
+		var bars := int(pct * 10)
+		cast_bar_lbl.text = "%s [%s%s]" % [GameData.SKILLS[casting_skill]["name"], "█".repeat(bars), "░".repeat(10 - bars)]
+		sprite.is_moving = false
+		if cast_elapsed >= cast_total:
+			var sk := casting_skill
+			casting_skill = ""
+			cast_circle.visible = false
+			cast_bar_lbl.visible = false
+			_execute_skill(sk, cast_target_mob, cast_target_pos)
+		return
+
+	# Optional WASD direct movement
+	var wasd := Vector3.ZERO
+	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): wasd.z -= 1.0
+	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): wasd.z += 1.0
+	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): wasd.x -= 1.0
+	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): wasd.x += 1.0
+
+	if wasd.length_squared() > 0.01:
+		var cam := get_viewport().get_camera_3d()
+		var move_dir := wasd.normalized()
+		if cam != null:
+			var fwd := -cam.global_transform.basis.z
+			fwd.y = 0
+			var right := cam.global_transform.basis.x
+			right.y = 0
+			move_dir = (right.normalized() * wasd.x - fwd.normalized() * wasd.z).normalized()
+		target_monster = null
+		path.clear()
+		is_sitting = false
+		if click_marker != null:
+			click_marker.visible = false
+		var nxt := global_position + move_dir * move_speed * delta
+		var cell := Vector2i(clampi(int(round(nxt.x)), -27, 26), clampi(int(round(nxt.z)), -27, 26))
+		if grid == null or not grid.is_point_solid(cell):
+			global_position = nxt
+		sprite.facing_vec = move_dir
+		sprite.is_moving = true
+	elif target_monster != null:
+		if not target_monster.is_alive():
+			target_monster = null
+			sprite.is_moving = false
+		else:
+			var diff := target_monster.global_position - global_position
+			diff.y = 0
+			var dist := diff.length()
+			var atk_range := float(GameData.CLASSES[GameState.job_id]["range"])
+			sprite.facing_vec = diff.normalized()
+			if dist > atk_range:
+				sprite.is_moving = true
+				global_position += diff.normalized() * move_speed * delta
+			else:
+				sprite.is_moving = false
+				if attack_cd <= 0.0:
+					attack_cd = GameState.get_attack_interval()
+					sprite.trigger_attack(0.24)
+					var res := _calc_phys_damage(target_monster, 1.0, "Neutral")
+					target_monster.take_damage(res["dmg"], res["crit"], self)
+					if res["crit"] and camera_rig != null:
+						camera_rig.add_shake(0.22)
+	elif path.size() > 0 and path_idx < path.size():
+		var wp := Vector3(path[path_idx].x, 0.0, path[path_idx].y)
+		var diff := wp - global_position
+		diff.y = 0
+		if diff.length() < 0.25:
+			path_idx += 1
+			if path_idx >= path.size() and click_marker != null:
+				click_marker.visible = false
+		else:
+			sprite.facing_vec = diff.normalized()
+			sprite.is_moving = true
+			global_position += diff.normalized() * move_speed * delta
+	else:
+		sprite.is_moving = false
+
+	# Auto-pickup loot drops on walk-over
+	for l in get_tree().get_nodes_in_group("loot"):
+		if l is LootDrop and not l.picked_up and global_position.distance_to(l.global_position) < 1.85:
+			l.picked_up = true
+			GameState.add_item(l.item_id, 1)
+			var nm := str(GameData.ITEMS.get(l.item_id, {}).get("name", l.item_id))
+			FloatingText.spawn(get_parent(), global_position + Vector3(0, 0.5, 0), "+ " + nm, Color(1.0, 0.92, 0.42), 28)
+			AudioManager.play_sfx("sfx_click")
+			l.queue_free()
+
+	# Warp Portal proximity trigger
+	for p in get_tree().get_nodes_in_group("portals"):
+		if p is WarpPortal and p.cooldown <= 0.0 and global_position.distance_to(p.global_position) < 2.1:
+			p.cooldown = 2.0
+			AudioManager.play_sfx("sfx_warp")
+			GameState.emit_signal("zone_change_requested", p.dest_zone, p.dest_spawn)
+			break
