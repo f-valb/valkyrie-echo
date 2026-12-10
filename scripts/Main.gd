@@ -14,9 +14,96 @@ var _screenshot_frames: int = 0
 var _demo_mode: bool = false
 var _demo_time: float = 0.0
 var _demo_stage: int = 0
+var _startup_menu: CanvasLayer
 
 
 func _ready() -> void:
+	var args := OS.get_cmdline_user_args()
+	for arg in args:
+		if arg.get_slice("=", 0) in ["--zone", "--job", "--cheat", "--tame", "--demo", "--screenshot"]:
+			_start_game(args)
+			return
+	_show_startup_menu()
+
+
+func _show_startup_menu() -> void:
+	_startup_menu = CanvasLayer.new()
+	add_child(_startup_menu)
+	var center := CenterContainer.new()
+	_startup_menu.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var menu := VBoxContainer.new()
+	menu.custom_minimum_size.x = 320
+	menu.add_theme_constant_override("separation", 14)
+	center.add_child(menu)
+
+	var title := Label.new()
+	title.text = "Valkyrie Echo"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 48)
+	menu.add_child(title)
+
+	var saved := SaveManager.read_save()
+	var has_save_file := FileAccess.file_exists(SaveManager.SAVE_PATH)
+	var details := Label.new()
+	details.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if not saved.is_empty():
+		details.text = "%s · %s · Lv. %d\n%s" % [
+			saved["player_name"], GameData.CLASSES[saved["job_id"]]["name"],
+			saved["base_lv"], GameData.ZONES[saved["current_zone"]]["name"],
+		]
+	else:
+		details.text = "The existing save cannot be loaded." if has_save_file else "Begin your adventure."
+	menu.add_child(details)
+
+	var continue_button := Button.new()
+	continue_button.text = "Continue"
+	continue_button.custom_minimum_size.y = 44
+	continue_button.disabled = saved.is_empty()
+	continue_button.pressed.connect(_continue_game)
+	menu.add_child(continue_button)
+
+	var new_button := Button.new()
+	new_button.text = "New Game"
+	new_button.custom_minimum_size.y = 44
+	menu.add_child(new_button)
+	if has_save_file:
+		var confirm := ConfirmationDialog.new()
+		confirm.title = "Start a new game?"
+		confirm.dialog_text = "Starting a new game replaces your existing character save."
+		confirm.ok_button_text = "Start New Game"
+		_startup_menu.add_child(confirm)
+		new_button.pressed.connect(func(): confirm.popup_centered())
+		confirm.confirmed.connect(_new_game)
+	else:
+		new_button.pressed.connect(_new_game)
+	(continue_button if not saved.is_empty() else new_button).grab_focus()
+
+
+func _continue_game() -> void:
+	var saved := SaveManager.read_save()
+	if saved.is_empty():
+		_startup_menu.queue_free()
+		_show_startup_menu()
+		return
+	GameState.restore_save_data(saved)
+	_begin_play()
+
+
+func _new_game() -> void:
+	GameState.reset_new_game()
+	_begin_play()
+	SaveManager.save_game()
+
+
+func _begin_play() -> void:
+	_startup_menu.queue_free()
+	_startup_menu = null
+	_start_game()
+	SaveManager.start_autosave()
+
+
+func _start_game(args: PackedStringArray = []) -> void:
 	world_root = Node3D.new()
 	world_root.name = "WorldRoot"
 	add_child(world_root)
@@ -42,9 +129,9 @@ func _ready() -> void:
 	GameState.pets_changed.connect(_sync_active_pet)
 
 	# Parse optional CLI flags for automated visual verification
-	var start_zone := "town"
-	var start_spawn := Vector3(0, 0, 7.5)
-	for arg in OS.get_cmdline_user_args():
+	var start_zone := GameState.current_zone
+	var start_spawn := GameState.zone_spawn
+	for arg in args:
 		if arg.begins_with("--zone="):
 			start_zone = arg.trim_prefix("--zone=")
 			if start_zone == "meadow": start_spawn = Vector3(0, 0, 0)
@@ -77,11 +164,13 @@ func _on_npc_interacted(npc: NPCEntity) -> void:
 func _load_zone(zone_id: String, spawn_pos: Vector3) -> void:
 	hud.close_npc_dialog()
 	GameState.current_zone = zone_id
+	GameState.zone_spawn = spawn_pos
 
 	# Clear old dynamic entities, keeping the player and their companion.
 	for c in entities_root.get_children():
-		if c != player and c != active_pet:
+		if c != player and c != active_pet and c != player.click_marker:
 			c.queue_free()
+	player.click_marker.hide()
 
 	var built := ZoneBuilder.build_zone(zone_id, world_root)
 	player.set_grid(built["grid"])
@@ -110,6 +199,7 @@ func _load_zone(zone_id: String, spawn_pos: Vector3) -> void:
 	_sync_active_pet()
 	GameState.emit_signal("stats_changed")
 	GameState.emit_signal("log_message", "Entered %s — %s" % [str(zinfo.get("name", zone_id)), str(zinfo.get("subtitle", ""))], Color(0.65, 0.92, 1.0))
+	SaveManager.save_game()
 
 
 func _sync_active_pet() -> void:

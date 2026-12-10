@@ -46,7 +46,9 @@ var inventory: Array = []
 var kafra_storage: Array = []
 var hotbar: Array[String] = ["first_aid", "red_potion", "blue_potion", "", "", ""]
 
+const START_SPAWN := Vector3(0, 0, 7.5)
 var current_zone: String = "town"
+var zone_spawn: Vector3 = START_SPAWN
 var save_zone: String = "town"
 var quest_progress: Dictionary = {}
 
@@ -91,6 +93,7 @@ func _ready() -> void:
 
 
 func reset_new_game() -> void:
+	player_name = "Valkyrie"
 	job_id = "novice"
 	base_lv = 1
 	job_lv = 1
@@ -122,6 +125,14 @@ func reset_new_game() -> void:
 	_next_pet_uid = 1
 	kafra_storage = []
 	hotbar = ["first_aid", "red_potion", "blue_potion", "", "", ""]
+	current_zone = "town"
+	zone_spawn = START_SPAWN
+	save_zone = "town"
+	outfit_color = Color.WHITE
+	outfit_color_name = "Default"
+	buff_endure = 0.0
+	buff_conc = 0.0
+	god_mode = false
 	hp = get_max_hp()
 	sp = get_max_sp()
 	emit_signal("stats_changed")
@@ -200,6 +211,37 @@ func turn_in_quest(quest_id: String, npc_id: String, zone_id: String) -> bool:
 func quest_reward_text(quest_id: String) -> String:
 	var reward: Dictionary = GameData.QUESTS[quest_id]["reward"]
 	return "%d Crowns  •  %d Base EXP  •  %d Job EXP" % [reward["crowns"], reward["base_exp"], reward["job_exp"]]
+
+
+const SAVED_FIELDS := [
+	"player_name", "job_id", "base_lv", "job_lv", "base_exp", "job_exp", "stat_points",
+	"skill_points", "zeny", "hp", "sp", "stats", "learned_skills", "equipment", "inventory",
+	"kafra_storage", "hotbar", "current_zone", "save_zone", "tamed_pets", "active_pet_uid",
+	"_next_pet_uid", "outfit_color_name",
+]
+
+
+func make_save_data() -> Dictionary:
+	var data := {}
+	for field in SAVED_FIELDS:
+		data[field] = get(field)
+	data["outfit_color"] = [outfit_color.r, outfit_color.g, outfit_color.b, outfit_color.a]
+	data["zone_spawn"] = [zone_spawn.x, zone_spawn.y, zone_spawn.z]
+	return data.duplicate(true)
+
+
+func restore_save_data(data: Dictionary) -> void:
+	for field in SAVED_FIELDS:
+		if field == "hotbar":
+			hotbar.assign(data[field])
+		else:
+			set(field, data[field])
+	var channels: Array = data["outfit_color"]
+	outfit_color = Color(channels[0], channels[1], channels[2], channels[3])
+	var spawn: Array = data["zone_spawn"]
+	zone_spawn = Vector3(spawn[0], spawn[1], spawn[2])
+	hp = clampi(hp, 1, get_max_hp())
+	sp = clampi(sp, 0, get_max_sp())
 
 
 func _process(delta: float) -> void:
@@ -966,4 +1008,3 @@ func release_pet(uid: int) -> void:
 			emit_signal("pets_changed")
 			emit_signal("stats_changed")
 			return
-
