@@ -241,7 +241,7 @@ func _impact_archlich_nova(color: Color) -> void:
 	AudioManager.play_sfx("sfx_spell")
 	if is_instance_valid(target_player) and not target_player.is_queued_for_deletion() and windup.contains(target_player.global_position):
 		if target_player.has_method("receive_damage"):
-			target_player.receive_damage(int(float(data["atk"]) * 1.45), self)
+			target_player.receive_damage(int(float(data["atk"]) * 1.45), self, true)
 
 
 func _cancel_nova() -> void:
@@ -349,7 +349,7 @@ func _process(delta: float) -> void:
 					CombatVFX.spawn_ground_decal(get_parent(), target_player.global_position, boss_col, 4.0)
 					AudioManager.play_sfx("sfx_spell")
 					if target_player.has_method("receive_damage"):
-						target_player.receive_damage(int(float(data["atk"]) * 1.45), self)
+						target_player.receive_damage(int(float(data["atk"]) * 1.45), self, true)
 
 			if diff.length_squared() > 0.01:
 				sprite.facing_vec = diff.normalized()

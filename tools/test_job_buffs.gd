@@ -15,6 +15,8 @@ func _run() -> void:
 	_test_aegis(player)
 	_test_smoke(player)
 	_test_war_cry(player)
+	_test_endure(player)
+	_test_earthshaker(player)
 	await get_tree().create_timer(1.0).timeout
 	get_tree().quit(1 if _failures > 0 else 0)
 
@@ -27,7 +29,8 @@ func _cast(player: PlayerController, skill_id: String, level: int) -> void:
 	player.acd_timer = 0.0
 	player.trigger_hotbar(3)
 	_expect(GameState.sp == before - int(GameData.SKILLS[skill_id]["sp"]), skill_id + " spends SP")
-	_expect(player.get_node_or_null(NodePath(skill_id)) is JobBuffVFX, skill_id + " displays its cast effect")
+	if skill_id != "endure":
+		_expect(player.get_node_or_null(NodePath(skill_id)) is JobBuffVFX, skill_id + " displays its cast effect")
 
 
 func _test_aegis(player: PlayerController) -> void:
@@ -40,7 +43,7 @@ func _test_aegis(player: PlayerController) -> void:
 	_expect(_hit(player) < baseline, "Aegis reduces incoming damage")
 	_expect(player.sprite._one_shot_timer == 0.0 and player.sprite._hit_flash_timer > 0.0, "Aegis prevents flinch, not the hit flash")
 	GameState._process(20.0)
-	_expect(GameState.get_hard_def() == defense and not GameState.has_job_buff_poise(), "Aegis expires")
+	_expect(GameState.get_hard_def() == defense and not GameState.has_poise(), "Aegis expires")
 	print("Divine Aegis: tested damage reduction, poise and expiry")
 
 
@@ -74,18 +77,64 @@ func _test_war_cry(player: PlayerController) -> void:
 	_expect(GameState.get_hard_def() == defense and _hit(player) == baseline, "War Cry does not reduce incoming damage")
 	_expect(player.sprite._one_shot_timer == 0.0 and player.sprite._hit_flash_timer > 0.0, "War Cry prevents flinch, not the hit flash")
 	GameState._process(20.0)
-	_expect(GameState.get_atk() == attack and not GameState.has_job_buff_poise(), "War Cry expires")
+	_expect(GameState.get_atk() == attack and not GameState.has_poise(), "War Cry expires")
 	print("War Cry: tested ATK, poise and expiry")
 
 
-func _hit(player: PlayerController) -> int:
+func _test_endure(player: PlayerController) -> void:
+	GameState.change_job("swordsman")
+	var defense := GameState.get_hard_def()
+	_expect(_hit(player, true) == _hit(player), "without MDEF, spells use the same mitigation as physical hits")
+	_cast(player, "endure", 1)
+	_expect(GameState.get_hard_def() == defense + 12 and GameState.get_mdef() == 12, "Endure raises DEF and MDEF")
+	var physical := _hit(player)
+	_expect(_hit(player, true) == int(float(physical) * 0.88), "Endure's MDEF further reduces spell damage")
+	_expect(player.sprite._one_shot_timer == 0.0 and player.sprite._hit_flash_timer > 0.0, "Endure prevents flinch, not the hit flash")
+	GameState._process(15.0)
+	_expect(GameState.get_mdef() == 0 and GameState.get_hard_def() == defense and not GameState.has_poise(), "Endure expires")
+	print("Endure: tested DEF, spell mitigation, poise and expiry")
+
+
+func _test_earthshaker(player: PlayerController) -> void:
+	GameState.change_job("berserker")
+	var victim := _spawn_monster("sand_stalker", Vector3(1.6, 0, 0))
+	var outside := _spawn_monster("sand_stalker", Vector3(7.0, 0, 0))
+	for attempt in range(16):
+		victim.hp = victim.max_hp
+		player.acd_timer = 0.0
+		GameState.sp = GameState.get_max_sp()
+		player.trigger_hotbar(2)
+		_expect(player.casting_skill == "earthshaker", "Earthshaker begins casting through hotbar slot 3")
+		seed(attempt)
+		player._process(player.cast_total)
+		if victim.stun_timer > 0.0:
+			break
+	_expect(victim.hp < victim.max_hp and victim.stun_timer > 0.0, "Earthshaker damages and can stun an in-range target")
+	_expect(outside.hp == outside.max_hp and outside.stun_timer == 0.0, "Earthshaker leaves out-of-range targets alone")
+	victim._process(1.0)
+	_expect(victim.stun_timer > 0.0 and not victim.sprite.is_moving, "a stunned enemy cannot move")
+	victim._process(1.3)
+	_expect(victim.stun_timer <= 0.0, "Earthshaker stun expires")
+	print("Earthshaker: tested AoE damage, stun, range and expiry")
+
+
+func _spawn_monster(monster_id: String, at: Vector3) -> MonsterEntity:
+	var mob := MonsterEntity.new()
+	mob.setup(monster_id, at)
+	add_child(mob)
+	mob.add_to_group("monsters")
+	mob.set_process(false)
+	return mob
+
+
+func _hit(player: PlayerController, is_magic: bool = false) -> int:
 	player.sprite._one_shot_timer = 0.0
 	player.sprite._hit_flash_timer = 0.0
 	var before := GameState.get_max_hp()
 	GameState.hp = before
 	for attempt in range(10):
 		seed(attempt)
-		player.receive_damage(55, null)
+		player.receive_damage(55, null, is_magic)
 		if GameState.hp < before:
 			return before - GameState.hp
 	_expect(false, "test attack should land")
