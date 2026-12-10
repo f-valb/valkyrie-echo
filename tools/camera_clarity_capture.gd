@@ -16,6 +16,9 @@ func _capture() -> void:
 	seed(18)
 	var main = load("res://scenes/Main.tscn").instantiate()
 	root.add_child(main)
+	if main.world_root == null:
+		main._startup_menu.queue_free()
+		main._start_game()
 	var zone := "manila" if args[0] == "jeepney" else "crypt"
 	var spawn: Vector3
 	var pitch: float
@@ -94,6 +97,20 @@ func _verify_clarity(main: Node, view: String, boss: Node3D) -> bool:
 		if masks[0].z <= 0.0 or masks[1].z <= 0.0:
 			printerr("Expected VFX masks for the player and nearby monsters.")
 			return false
+		var masked_prism := false
+		for effect in effects:
+			if effect is CPUParticles3D and effect.mesh is PrismMesh:
+				masked_prism = true
+		var unmasked_front := false
+		for effect in main.entities_root.get_children():
+			if effect is MeshInstance3D and effect.material_override is ShaderMaterial:
+				if effect.material_override.shader.resource_path == "res://shaders/spell_front.gdshader":
+					unmasked_front = not effect.is_in_group("combat_clarity_vfx")
+					break
+		if not masked_prism or not unmasked_front:
+			printerr("Expected masked prism bursts and an unmasked ground spell front.")
+			return false
+		print("PASS merged VFX: prism bursts are masked and the ground spell front is unmasked.")
 		print("PASS boss: focused label retained, clustered labels suppressed, combat masks active.")
 		return _verify_priority_fallback(main, monsters, boss)
 

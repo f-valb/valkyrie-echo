@@ -33,10 +33,21 @@ func setup(p_zone: String, p_sun: DirectionalLight3D, p_env: Environment) -> voi
 	_motes.initial_velocity_min = 0.35
 	_motes.initial_velocity_max = 0.95
 	_motes.gravity = Vector3(0, 0.05, 0)
+	_motes.scale_amount_min = 0.38
+	_motes.scale_amount_max = 1.25
+	var fade := Gradient.new()
+	fade.offsets = PackedFloat32Array([0.0, 0.15, 0.73, 1.0])
+	fade.colors = PackedColorArray([Color(1, 1, 1, 0), Color.WHITE, Color.WHITE, Color(1, 1, 1, 0)])
+	_motes.color_ramp = fade
 	var sp := SphereMesh.new()
-	sp.radius = 0.055
-	sp.height = 0.11
+	sp.radius = 0.043
+	sp.height = 0.086
+	sp.radial_segments = 6
+	sp.rings = 3
 	var mmat := StandardMaterial3D.new()
+	mmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mmat.vertex_color_use_as_albedo = true
+	mmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	var mcol := Color(1.0, 0.94, 0.65)
 	if zone_id == "woods":
 		mcol = Color(0.45, 1.0, 0.72)
@@ -60,7 +71,7 @@ func setup(p_zone: String, p_sun: DirectionalLight3D, p_env: Environment) -> voi
 	mmat.albedo_color = mcol
 	mmat.emission_enabled = true
 	mmat.emission = mcol
-	mmat.emission_energy_multiplier = 3.2
+	mmat.emission_energy_multiplier = 1.55
 	sp.material = mmat
 	_motes.mesh = sp
 	add_child(_motes)

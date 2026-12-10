@@ -28,6 +28,8 @@ var _wing_l: Node3D = null
 var _wing_r: Node3D = null
 var _orb_node: Node3D = null
 var _fx_time: float = 0.0
+var _skeleton: Skeleton3D
+var _job_binds: Array[BoneAttachment3D] = []
 
 
 func setup_glb(glb_path: String, scale_f: float = 1.0, role_style: String = "melee", tint: Color = Color.WHITE, yaw_offset: float = 0.0) -> void:
@@ -47,14 +49,26 @@ func setup_glb(glb_path: String, scale_f: float = 1.0, role_style: String = "mel
 	model_root = scene.instantiate()
 	model_root.scale = Vector3(scale_f, scale_f, scale_f)
 	add_child(model_root)
+	var skeletons := model_root.find_children("*", "Skeleton3D", true, false)
+	if not skeletons.is_empty():
+		_skeleton = skeletons[0] as Skeleton3D
 
 	_meshes.clear()
 	_collect_meshes(model_root)
 	for m in _meshes:
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		m.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
-		if tint != Color.WHITE:
-			_apply_tint_to_mesh(m, tint)
+		for surface in range(m.get_surface_override_material_count()):
+			var material := m.get_active_material(surface) as StandardMaterial3D
+			if material == null:
+				continue
+			var finish := material.duplicate() as StandardMaterial3D
+			finish.albedo_color *= tint
+			SurfaceDetail.apply_finish(finish, glb_path.ends_with("Knight.glb") or glb_path.contains("/Skeleton_"))
+			m.set_surface_override_material(surface, finish)
+
+	if glb_path.contains("/Skeleton_"):
+		_add_skeleton_regalia(tint, role_style == "cast")
 
 	anim_player = _find_anim_player(model_root)
 	_build_anim_map()
@@ -119,12 +133,23 @@ func setup_slime(color: Color, scale_f: float = 1.0) -> void:
 		eye.position = Vector3(sx, 0.08, 0.54)
 		eye.material_override = eye_mat
 		_slime_body.add_child(eye)
+		var glint := SphereMesh.new()
+		glint.radius = 0.025
+		glint.height = 0.05
+		_rig_mesh(eye, glint, Vector3(-0.016, 0.032, 0.071), _acc_mat(Color("#fff2e0"), 0.0, 0.14, 0.42))
+	var core := SphereMesh.new()
+	core.radius = 0.10
+	core.height = 0.19
+	var jelly := _rig_mesh(_slime_body, core, Vector3(0.0, -0.18, 0.54), _acc_mat(color.darkened(0.28), 0.0, 0.24, 0.12))
+	jelly.scale = Vector3(0.8, 0.44, 0.36)
 
 
 func _clear_model() -> void:
 	if model_root != null and is_instance_valid(model_root):
 		model_root.queue_free()
 	model_root = null
+	_skeleton = null
+	_job_binds.clear()
 	anim_player = null
 	_slime_body = null
 	_job_gear_root = null
@@ -232,7 +257,7 @@ func trigger_attack(duration: float = 0.36, style_override: String = "") -> void
 
 func trigger_hit_flash() -> void:
 	_hit_flash_timer = 0.16
-	_set_overlay_emission(Color(1.0, 0.72, 0.55), 0.75)
+	_set_overlay_emission(Color(1.0, 0.72, 0.55), 0.24)
 	if not is_dead and _one_shot_timer <= 0.0 and not _is_slime:
 		_one_shot_timer = 0.24
 		_play_state("hit", true, 0.06)
@@ -255,6 +280,23 @@ func set_tint(c: Color) -> void:
 	var final_c := Color(c.r * _base_tint.r, c.g * _base_tint.g, c.b * _base_tint.b, 1.0)
 	for m in _meshes:
 		_apply_tint_to_mesh(m, final_c)
+
+
+func apply_outfit_dye(color: Color) -> void:
+	if color == Color.WHITE:
+		return
+	for m in _meshes:
+		var part := String(m.name).get_slice("_", 1)
+		if part not in ["Cape", "Hat", "Helmet"]:
+			continue
+		for i in range(m.get_surface_override_material_count()):
+			var original := m.mesh.surface_get_material(i) as StandardMaterial3D
+			var finish := m.get_active_material(i) as StandardMaterial3D
+			if original == null or finish == null:
+				continue
+			var dyed := finish.duplicate() as StandardMaterial3D
+			dyed.albedo_color = original.albedo_color * color
+			m.set_surface_override_material(i, dyed)
 
 
 func _apply_tint_to_mesh(m: MeshInstance3D, c: Color) -> void:
@@ -347,6 +389,7 @@ func _acc_mat(col: Color, metallic: float = 0.25, rough: float = 0.42, emit_e: f
 	m.albedo_color = col
 	m.metallic = metallic
 	m.roughness = rough
+	SurfaceDetail.apply_finish(m, metallic > 0.4)
 	if emit_e > 0.0:
 		m.emission_enabled = true
 		m.emission = col
@@ -354,11 +397,67 @@ func _acc_mat(col: Color, metallic: float = 0.25, rough: float = 0.42, emit_e: f
 	return m
 
 
+func _rig_anchor(bone_name: String, fallback: Node3D, job_gear: bool = false) -> Node3D:
+	if _skeleton == null:
+		return fallback
+	var bone := _skeleton.find_bone(bone_name)
+	if bone < 0:
+		return fallback
+	var bind := Transform3D.IDENTITY
+	var part: Node3D = _skeleton
+	while part != model_root:
+		bind = part.transform * bind
+		part = part.get_parent() as Node3D
+	var attachment := BoneAttachment3D.new()
+	attachment.bone_name = bone_name
+	_skeleton.add_child(attachment)
+	if job_gear:
+		_job_binds.append(attachment)
+	var anchor := Node3D.new()
+	anchor.transform = (bind * _skeleton.get_bone_global_rest(bone)).affine_inverse()
+	attachment.add_child(anchor)
+	return anchor
+
+
+func _rig_mesh(parent: Node3D, shape: Mesh, at: Vector3, material: Material) -> MeshInstance3D:
+	var piece := MeshInstance3D.new()
+	piece.mesh = shape
+	piece.position = at
+	piece.material_override = material
+	parent.add_child(piece)
+	return piece
+
+
+func _add_skeleton_regalia(tint: Color, is_boss: bool) -> void:
+	var head := _rig_anchor("head", model_root)
+	var torso := _rig_anchor("chest", model_root)
+	var forged := _acc_mat(Color("#92786c").lerp(tint.darkened(0.48), 0.23), 0.64, 0.46)
+	var gem := _acc_mat(Color("#ff9a56").lerp(tint, 0.33), 0.22, 0.3, 0.70)
+	var jewel := PrismMesh.new()
+	jewel.size = Vector3(0.155, 0.20, 0.079) * (1.22 if is_boss else 1.0)
+	_rig_mesh(head, jewel, Vector3(0.0, 1.49, 0.37), gem)
+	var plate := SphereMesh.new()
+	plate.radius = 0.20
+	plate.height = 0.37
+	plate.radial_segments = 8
+	plate.rings = 4
+	for side in [-1.0, 1.0]:
+		for layer in range(2):
+			var pad := _rig_mesh(torso, plate, Vector3(side * (0.36 + layer * 0.085), 0.90 - layer * 0.105, 0.01), forged)
+			pad.scale = Vector3(1.0 - layer * 0.18, 0.65, 1.06)
+			pad.rotation_degrees.z = side * -30.0
+	var medallion := _rig_mesh(torso, jewel, Vector3(0.0, 0.83, 0.30), gem)
+	medallion.scale *= 0.68
+
+
 func set_job_accessories(job_id: String, cloth_col: Color = Color.WHITE) -> void:
 	if model_root == null:
 		return
 	if _job_gear_root != null and is_instance_valid(_job_gear_root):
 		_job_gear_root.queue_free()
+	for attachment in _job_binds:
+		attachment.queue_free()
+	_job_binds.clear()
 	_halo_node = null
 	_wing_l = null
 	_wing_r = null
@@ -390,6 +489,7 @@ func set_job_accessories(job_id: String, cloth_col: Color = Color.WHITE) -> void
 			_halo_node = halo
 
 			# Golden winged crown crest on helm
+			var helm_bind := _rig_anchor("head", _job_gear_root, true)
 			for sx in [-1.0, 1.0]:
 				var crest := MeshInstance3D.new()
 				var cm := BoxMesh.new()
@@ -398,7 +498,8 @@ func set_job_accessories(job_id: String, cloth_col: Color = Color.WHITE) -> void
 				crest.position = Vector3(sx * 0.36, 2.02, 0.02)
 				crest.rotation_degrees = Vector3(-16.0, 0.0, sx * -26.0)
 				crest.material_override = gold_mat
-				_job_gear_root.add_child(crest)
+				helm_bind.add_child(crest)
+			var chest_bind := _rig_anchor("chest", _job_gear_root, true)
 
 			# 2. Ornate Gilded Shoulder Pauldrons
 			for sx in [-1.0, 1.0]:
@@ -410,7 +511,7 @@ func set_job_accessories(job_id: String, cloth_col: Color = Color.WHITE) -> void
 				pld.position = Vector3(sx * 0.48, 1.38, 0.0)
 				pld.scale = Vector3(1.15, 0.85, 1.05)
 				pld.material_override = gold_mat
-				_job_gear_root.add_child(pld)
+				chest_bind.add_child(pld)
 
 			# 3. Royal Flowing Cape (tinted to player's chosen clothes color + gold trim!)
 			var cape := MeshInstance3D.new()
@@ -420,7 +521,7 @@ func set_job_accessories(job_id: String, cloth_col: Color = Color.WHITE) -> void
 			cape.position = Vector3(0.0, 0.86, -0.34)
 			cape.rotation_degrees.x = 12.0
 			cape.material_override = cape_mat
-			_job_gear_root.add_child(cape)
+			chest_bind.add_child(cape)
 
 			var cape_trim := MeshInstance3D.new()
 			var ctm := BoxMesh.new()
@@ -429,14 +530,14 @@ func set_job_accessories(job_id: String, cloth_col: Color = Color.WHITE) -> void
 			cape_trim.position = Vector3(0.0, 0.25, -0.46)
 			cape_trim.rotation_degrees.x = 12.0
 			cape_trim.material_override = gold_mat
-			_job_gear_root.add_child(cape_trim)
+			chest_bind.add_child(cape_trim)
 
 			# 4. Sweeping Layered Angelic Golden-Ivory Wings (Left & Right)
 			for side in [-1.0, 1.0]:
 				var wroot := Node3D.new()
 				wroot.position = Vector3(side * 0.20, 1.36, -0.30)
 				wroot.rotation_degrees.y = -side * 26.0
-				_job_gear_root.add_child(wroot)
+				chest_bind.add_child(wroot)
 				if side < 0.0:
 					_wing_l = wroot
 				else:
@@ -460,13 +561,20 @@ func set_job_accessories(job_id: String, cloth_col: Color = Color.WHITE) -> void
 				]
 				for fs in f_specs:
 					var f := MeshInstance3D.new()
-					var fm := BoxMesh.new()
-					fm.size = Vector3(float(fs[2]), float(fs[3]), 0.04)
+					var fm := SphereMesh.new()
+					fm.radius = float(fs[2]) * 0.5
+					fm.height = float(fs[3])
+					fm.radial_segments = 10
+					fm.rings = 5
 					f.mesh = fm
 					f.position = Vector3(side * float(fs[0]), float(fs[1]), -0.06)
 					f.rotation_degrees.z = side * float(fs[4])
+					f.scale.z = 0.29
 					f.material_override = ivory_mat
 					wroot.add_child(f)
+					var quill := BoxMesh.new()
+					quill.size = Vector3(0.021, float(fs[3]) * 0.77, 0.019)
+					_rig_mesh(f, quill, Vector3(0.0, 0.025, 0.11), gold_mat)
 
 			# 5. Sacred Golden Ground Sigil + Warm Holy Aura Light
 			var sigil := MeshInstance3D.new()
