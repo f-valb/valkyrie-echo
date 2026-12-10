@@ -7,7 +7,8 @@ var label_text: String = "Warp Portal"
 var cooldown: float = 1.0
 
 
-func setup(p_dest_zone: String, p_dest_spawn: Vector3, p_label: String, p_color: Color = Color(0.28, 0.78, 1.0)) -> void:
+func setup(p_dest_zone: String, p_dest_spawn: Vector3, p_label: String, p_color: Color = Color(0.28, 0.78, 1.0),
+		soft_column: bool = false) -> void:
 	dest_zone = p_dest_zone
 	dest_spawn = p_dest_spawn
 	label_text = p_label
@@ -40,14 +41,15 @@ func setup(p_dest_zone: String, p_dest_spawn: Vector3, p_label: String, p_color:
 	var pmat := ShaderMaterial.new()
 	pmat.shader = load("res://shaders/warp_portal.gdshader")
 	pmat.set_shader_parameter("portal_color", p_color)
+	pmat.set_shader_parameter("soft_column", soft_column)
 	pillar.material_override = pmat
 	add_child(pillar)
 
 	# Dynamic glow light
 	var light := OmniLight3D.new()
 	light.light_color = p_color
-	light.light_energy = 2.2
-	light.omni_range = 8.0
+	light.light_energy = 0.65 if soft_column else 2.2
+	light.omni_range = 4.8 if soft_column else 8.0
 	light.position.y = 1.6
 	add_child(light)
 

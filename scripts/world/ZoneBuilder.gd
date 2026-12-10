@@ -1417,7 +1417,7 @@ static func _build_manila(root: Node3D, grid: AStarGrid2D, portals: Array, npcs:
 	# Portal back to Singapore (Marina Bay)
 	var p_sg := WarpPortal.new()
 	p_sg.position = Vector3(0, 0, 21.5)
-	p_sg.setup("town", Vector3(14.0, 0, 1.5), "Marina Bay — Singapore", Color(0.35, 0.88, 1.0))
+	p_sg.setup("town", Vector3(14.0, 0, 1.5), "Marina Bay — Singapore", Color(0.35, 0.88, 1.0), true)
 	root.add_child(p_sg)
 	portals.append(p_sg)
 
