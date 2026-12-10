@@ -61,6 +61,8 @@ func _ready() -> void:
 	_write_fixture(JSON.stringify({"version": SaveManager.SAVE_VERSION, "character": pre_quest_save}))
 	_check(SaveManager.read_save().get("quest_progress") == {}, "pre-quest saves start without quest progress")
 
+	_check_quest_outcomes(expected)
+
 	_write_fixture("{ not JSON")
 	_check(SaveManager.read_save().is_empty(), "malformed JSON is unavailable")
 	_write_fixture(JSON.stringify({"version": SaveManager.SAVE_VERSION + 1, "character": expected}))
@@ -73,6 +75,28 @@ func _ready() -> void:
 	if _failures == 0:
 		print("Save manager regression checks passed")
 	get_tree().quit(0 if _failures == 0 else 1)
+
+
+func _check_quest_outcomes(snapshot: Dictionary) -> void:
+	var data := snapshot.duplicate(true)
+	data["quest_progress"]["aurelia_road"] = {"step": 2, "count": 0, "claimed": true}
+	var chapter := {"step": 3, "count": 0, "claimed": true}
+	data["quest_progress"]["intramuros_lanterns"] = chapter
+	for choice_id in ["watch", "clinic"]:
+		chapter["choice"] = choice_id
+		_write_fixture(JSON.stringify({"version": SaveManager.SAVE_VERSION, "character": data}))
+		var loaded := SaveManager.read_save()
+		_check(loaded.get("quest_progress") == data["quest_progress"], "%s outcome survives save validation" % choice_id)
+		if not loaded.is_empty():
+			GameState.restore_save_data(loaded)
+			_check(not GameState.quest_outcome("intramuros_lanterns").is_empty(), "loaded chapter outcome is available")
+			_check(not GameState.turn_in_quest("intramuros_lanterns", "kafra", "manila", choice_id), "loaded chapter cannot pay out again")
+	chapter["choice"] = "unknown"
+	_write_fixture(JSON.stringify({"version": SaveManager.SAVE_VERSION, "character": data}))
+	_check(SaveManager.read_save().is_empty(), "unknown quest outcome is unavailable")
+	chapter.erase("choice")
+	_write_fixture(JSON.stringify({"version": SaveManager.SAVE_VERSION, "character": data}))
+	_check(SaveManager.read_save().is_empty(), "completed branching quest needs an outcome")
 
 
 func _write_fixture(contents: String) -> void:
