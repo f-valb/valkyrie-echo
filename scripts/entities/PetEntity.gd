@@ -111,7 +111,7 @@ func _process(delta: float) -> void:
 		if dist > 0.03:
 			sprite.facing_vec = to_m / dist
 		if dist > 1.75:
-			position += sprite.facing_vec * minf(dist - 1.75, move_speed * delta)
+			position += sprite.facing_vec * minf(dist - 1.65, move_speed * delta)
 			sprite.is_moving = true
 		elif attack_cd <= 0.0:
 			attack_cd = 1.35
