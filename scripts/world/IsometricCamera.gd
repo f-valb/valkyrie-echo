@@ -33,7 +33,8 @@ func _ready() -> void:
 
 
 func add_shake(amount: float) -> void:
-	shake_amount = minf(1.2, shake_amount + amount)
+	if GameState.camera_shake_enabled:
+		shake_amount = minf(1.2, shake_amount + amount)
 
 
 func set_occlusion_world(world: Node3D) -> void:
@@ -71,7 +72,9 @@ func _process(delta: float) -> void:
 		cos(rad_yaw) * cos(rad_pitch) * distance
 	)
 	var shake_vec := Vector3.ZERO
-	if shake_amount > 0.0:
+	if not GameState.camera_shake_enabled:
+		shake_amount = 0.0
+	elif shake_amount > 0.0:
 		shake_vec = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * shake_amount * 0.25
 		shake_amount = maxf(0.0, shake_amount - delta * 3.8)
 

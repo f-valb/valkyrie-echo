@@ -255,6 +255,17 @@ func trigger_attack(duration: float = 0.36, style_override: String = "") -> void
 			_play_state(k, true, 0.08)
 
 
+func trigger_evade(duration: float) -> void:
+	if is_dead or anim_player == null or not anim_player.has_animation("Dodge_Forward"):
+		return
+	rotation.y = atan2(facing_vec.x, facing_vec.z) + _model_yaw_offset
+	_one_shot_timer = duration
+	_current_anim = "Dodge_Forward"
+	var clip := anim_player.get_animation(_current_anim)
+	anim_player.stop(true)
+	anim_player.play(_current_anim, 0.0, clip.length / duration)
+
+
 func trigger_hit_flash(flinch: bool = true) -> void:
 	_hit_flash_timer = 0.16
 	_set_overlay_emission(Color(1.0, 0.72, 0.55), 0.24)
