@@ -55,6 +55,8 @@ A standalone native **3D Fantasy Action-RPG** for macOS and desktop built in **G
 | Input | Action |
 | --- | --- |
 | **Left-Click** | Move / Attack monster / Talk to NPC / Pick up loot |
+| **WASD** / **Arrow Keys** | Move relative to the camera; cancels click-to-move |
+| **Space** / **Shift** | Evade roll in the movement or facing direction, with brief invulnerability |
 | **Right-Drag** or **`Q` / `E`** | Orbit 3D third-person camera |
 | **Mouse Wheel** | Zoom camera in / out |
 | **`1`–`6`** | Trigger hotbar skills or potions |
@@ -63,6 +65,8 @@ A standalone native **3D Fantasy Action-RPG** for macOS and desktop built in **G
 | **`Alt+A` / `Alt+Q` / `Alt+E` / `Alt+S` / `Alt+P`** | Toggle Stats, Equipment & Clothes Color, Inventory, Skills, Pets |
 | **`F8`** | Toggle rainstorm weather |
 | **`F12`** or **`/`** | Open GM Cheat Console / enter `@` commands |
+
+Use **Camera shake** above the hotbar to turn combat camera shake off. The setting is saved separately from your character.
 
 ---
 
@@ -83,10 +87,11 @@ fresh and asks for confirmation before replacing an existing save. The game auto
 30 seconds, on zone transitions, and when you close the game window. Continue returns you
 to the last zone's entry point.
 
-Run the save regression test with an isolated user-data directory:
+Run the save and movement regression tests with isolated user-data directories:
 
 ```bash
 XDG_DATA_HOME="$(mktemp -d)" godot4 --headless --path . tests/save_manager_test.tscn
+XDG_DATA_HOME="$(mktemp -d)" godot4 --headless --path . tests/player_movement_test.tscn
 ```
 
 ---

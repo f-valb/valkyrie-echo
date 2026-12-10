@@ -78,6 +78,7 @@ func _ready() -> void:
 	_build_minimap_panel()
 	_build_quest_tracker()
 	_build_hotbar()
+	_build_movement_controls()
 	_build_chat_log()
 	_build_windows()
 
@@ -428,6 +429,37 @@ func _build_hotbar() -> void:
 		)
 		hb.add_child(b)
 		hotbar_btns.append(b)
+
+
+func _build_movement_controls() -> void:
+	var panel := PanelContainer.new()
+	panel.anchor_left = 0.5
+	panel.anchor_right = 0.5
+	panel.anchor_top = 1.0
+	panel.anchor_bottom = 1.0
+	panel.offset_left = -224
+	panel.offset_right = 224
+	panel.offset_top = -145
+	panel.offset_bottom = -100
+	panel.add_theme_stylebox_override("panel", _make_panel_style())
+	add_child(panel)
+
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 14)
+	panel.add_child(row)
+
+	var hint := Label.new()
+	hint.text = "WASD / Click: Move    Space / Shift: Roll"
+	hint.add_theme_font_size_override("font_size", 13)
+	row.add_child(hint)
+
+	var shake := CheckButton.new()
+	shake.text = "Camera shake"
+	shake.add_theme_font_size_override("font_size", 13)
+	shake.set_pressed_no_signal(GameState.camera_shake_enabled)
+	shake.toggled.connect(GameState.set_camera_shake_enabled)
+	row.add_child(shake)
 
 
 func _build_chat_log() -> void:

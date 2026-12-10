@@ -3,6 +3,11 @@ extends Node3D
 
 signal npc_interacted(npc: NPCEntity)
 
+const EVADE_DURATION := 0.38
+const EVADE_INVULNERABILITY := 0.26
+const EVADE_COOLDOWN := 0.95
+const EVADE_SPEED := 11.5
+
 var sprite: RiggedCharacter3D
 var grid: AStarGrid2D
 var path: PackedVector2Array = []
@@ -26,6 +31,9 @@ var cast_bar_lbl: Label3D
 var click_marker: MeshInstance3D
 
 var camera_rig: IsometricCamera
+var _evade_remaining := 0.0
+var _evade_cooldown := 0.0
+var _evade_direction := Vector3.ZERO
 
 
 func _ready() -> void:
@@ -106,8 +114,8 @@ func _refresh_job_sprite() -> void:
 
 func set_grid(p_grid: AStarGrid2D) -> void:
 	grid = p_grid
-	path.clear()
-	target_monster = null
+	_clear_movement_target()
+	_evade_remaining = 0.0
 	casting_skill = ""
 	cast_circle.visible = false
 	cast_bar_lbl.visible = false
@@ -116,7 +124,13 @@ func set_grid(p_grid: AStarGrid2D) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if get_viewport().gui_get_focus_owner() is LineEdit:
 		return
-	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+	if event.is_action_pressed("evade"):
+		_try_evade()
+		get_viewport().set_input_as_handled()
+		return
+	if _evade_remaining > 0.0:
+		return
+	if event is InputEventMouse and event.is_action_pressed("interact_or_move"):
 		_handle_left_click(event.position)
 	elif event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
@@ -211,7 +225,7 @@ func try_tame_monster(preferred_item: String = "") -> void:
 
 
 func try_cast_skill(skill_id: String) -> void:
-	if casting_skill != "" or acd_timer > 0.0:
+	if casting_skill != "" or acd_timer > 0.0 or _evade_remaining > 0.0:
 		return
 	var sk_lv := int(GameState.learned_skills.get(skill_id, 0))
 	if sk_lv <= 0:
@@ -458,7 +472,78 @@ func _move_to(world_pt: Vector3) -> void:
 		click_marker.visible = true
 
 
+func _clear_movement_target() -> void:
+	path.clear()
+	path_idx = 0
+	target_monster = null
+	if click_marker != null:
+		click_marker.hide()
+
+
+func _direct_move_direction() -> Vector3:
+	if get_viewport().gui_get_focus_owner() is LineEdit or Input.is_key_pressed(KEY_ALT):
+		return Vector3.ZERO
+	var axes := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return Vector3(axes.x, 0, axes.y)
+	var right := cam.global_transform.basis.x
+	right.y = 0.0
+	var back := cam.global_transform.basis.z
+	back.y = 0.0
+	return (right.normalized() * axes.x + back.normalized() * axes.y).normalized() * axes.length()
+
+
+func _walkable(cell: Vector2i) -> bool:
+	return grid.is_in_boundsv(cell) and not grid.is_point_solid(cell)
+
+
+func _move_direct(displacement: Vector3) -> void:
+	if grid == null:
+		global_position += displacement
+		return
+	var steps := maxi(1, ceili(displacement.length() / 0.25))
+	var step := displacement / steps
+	for i in range(steps):
+		var next := global_position + step
+		var from_cell := Vector2i(roundi(global_position.x), roundi(global_position.z))
+		var next_cell := Vector2i(roundi(next.x), roundi(next.z))
+		if next_cell != from_cell:
+			if not _walkable(next_cell):
+				return
+			if next_cell.x != from_cell.x and next_cell.y != from_cell.y:
+				if not _walkable(Vector2i(next_cell.x, from_cell.y)) or not _walkable(Vector2i(from_cell.x, next_cell.y)):
+					return
+		global_position = next
+
+
+func _try_evade() -> void:
+	if _evade_cooldown > 0.0:
+		return
+	var direction := _direct_move_direction()
+	if direction.is_zero_approx():
+		direction = sprite.facing_vec
+	if direction.is_zero_approx():
+		direction = Vector3.BACK
+	_evade_direction = direction.normalized()
+	_evade_remaining = EVADE_DURATION
+	_evade_cooldown = EVADE_COOLDOWN
+	_clear_movement_target()
+	is_sitting = false
+	casting_skill = ""
+	cast_circle.hide()
+	cast_bar_lbl.hide()
+	sprite.facing_vec = _evade_direction
+	sprite.trigger_evade(EVADE_DURATION)
+	if camera_rig != null:
+		camera_rig.add_shake(0.22)
+
+
 func receive_damage(raw_atk: int, _attacker: Node3D) -> void:
+	if _evade_remaining > EVADE_DURATION - EVADE_INVULNERABILITY:
+		FloatingText.spawn(get_parent(), global_position + Vector3(0, 2.3, 0), "EVADE", Color(0.55, 0.92, 1.0))
+		CombatVFX.trigger_hit_stop(get_tree(), 0.045)
+		return
 	if GameState.god_mode:
 		FloatingText.spawn(get_parent(), global_position + Vector3(0, 2.3, 0), "GOD", Color(1.0, 0.72, 1.0))
 		return
@@ -481,6 +566,7 @@ func receive_damage(raw_atk: int, _attacker: Node3D) -> void:
 
 
 func _process(delta: float) -> void:
+	_evade_cooldown = maxf(0.0, _evade_cooldown - delta)
 	if attack_cd > 0.0:
 		attack_cd -= delta
 	if acd_timer > 0.0:
@@ -512,32 +598,15 @@ func _process(delta: float) -> void:
 			_execute_skill(sk, cast_target_mob, cast_target_pos)
 		return
 
-	# Optional WASD direct movement (ignored while typing in cheat/chat input)
-	var wasd := Vector3.ZERO
-	if not (get_viewport().gui_get_focus_owner() is LineEdit):
-		if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP): wasd.z -= 1.0
-		if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN): wasd.z += 1.0
-		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT): wasd.x -= 1.0
-		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT): wasd.x += 1.0
-
-	if wasd.length_squared() > 0.01:
-		var cam := get_viewport().get_camera_3d()
-		var move_dir := wasd.normalized()
-		if cam != null:
-			var fwd := -cam.global_transform.basis.z
-			fwd.y = 0
-			var right := cam.global_transform.basis.x
-			right.y = 0
-			move_dir = (right.normalized() * wasd.x - fwd.normalized() * wasd.z).normalized()
-		target_monster = null
-		path.clear()
+	var move_dir := _direct_move_direction()
+	if _evade_remaining > 0.0:
+		_move_direct(_evade_direction * EVADE_SPEED * minf(delta, _evade_remaining))
+		_evade_remaining = maxf(0.0, _evade_remaining - delta)
+		sprite.is_moving = false
+	elif not move_dir.is_zero_approx():
+		_clear_movement_target()
 		is_sitting = false
-		if click_marker != null:
-			click_marker.visible = false
-		var nxt := global_position + move_dir * move_speed * delta
-		var cell := Vector2i(clampi(int(round(nxt.x)), -27, 26), clampi(int(round(nxt.z)), -27, 26))
-		if grid == null or not grid.is_point_solid(cell):
-			global_position = nxt
+		_move_direct(move_dir * move_speed * delta)
 		sprite.facing_vec = move_dir
 		sprite.is_moving = true
 	elif target_monster != null:
