@@ -1554,7 +1554,7 @@ static func _build_meadow(root: Node3D, grid: AStarGrid2D, portals: Array, spawn
 	# Portals
 	var p_town := WarpPortal.new()
 	p_town.position = Vector3(0, 0, -22)
-	p_town.setup("town", Vector3(-13.0, 0, 15.5), "Marina Bay — Singapore")
+	p_town.setup("town", Vector3(-13.0, 0, 14.0), "Marina Bay — Singapore")
 	root.add_child(p_town)
 	portals.append(p_town)
 
