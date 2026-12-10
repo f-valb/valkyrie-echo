@@ -9,6 +9,9 @@ signal job_changed(new_job: String)
 signal mvp_defeated(boss_name: String)
 signal pets_changed
 signal outfit_changed
+signal quests_changed
+
+enum QuestStatus { AVAILABLE, ACTIVE, READY, COMPLETE }
 
 var player_name: String = "Valkyrie"
 var job_id: String = "novice"
@@ -45,6 +48,7 @@ var hotbar: Array[String] = ["first_aid", "red_potion", "blue_potion", "", "", "
 
 var current_zone: String = "town"
 var save_zone: String = "town"
+var quest_progress: Dictionary = {}
 
 # Monster Taming & Companion Pets
 # Each pet: { "uid": int, "monster_id": String, "nickname": String, "lv": int, "bond": int }
@@ -95,6 +99,7 @@ func reset_new_game() -> void:
 	stat_points = 12
 	skill_points = 3
 	zeny = 750
+	quest_progress.clear()
 	stats = {"str": 6, "agi": 6, "vit": 5, "int": 5, "dex": 6, "luk": 4}
 	learned_skills = {"first_aid": 1}
 	equipment = {
@@ -121,6 +126,80 @@ func reset_new_game() -> void:
 	sp = get_max_sp()
 	emit_signal("stats_changed")
 	emit_signal("inventory_changed")
+	emit_signal("quests_changed")
+
+
+func quest_status(quest_id: String) -> QuestStatus:
+	if not quest_progress.has(quest_id):
+		return QuestStatus.AVAILABLE
+	var progress: Dictionary = quest_progress[quest_id]
+	if progress["claimed"]:
+		return QuestStatus.COMPLETE
+	if int(progress["step"]) >= GameData.QUESTS[quest_id]["objectives"].size():
+		return QuestStatus.READY
+	return QuestStatus.ACTIVE
+
+
+func quest_for_npc(npc_id: String, zone_id: String) -> String:
+	for quest_id in GameData.QUESTS:
+		var quest: Dictionary = GameData.QUESTS[quest_id]
+		if quest["giver"] == npc_id and quest["giver_zone"] == zone_id:
+			return quest_id
+	return ""
+
+
+func accept_quest(quest_id: String, npc_id: String, zone_id: String) -> bool:
+	if quest_id.is_empty() or quest_for_npc(npc_id, zone_id) != quest_id or quest_status(quest_id) != QuestStatus.AVAILABLE:
+		return false
+	quest_progress[quest_id] = {"step": 0, "count": 0, "claimed": false}
+	emit_signal("quests_changed")
+	emit_signal("log_message", "Quest accepted: %s" % GameData.QUESTS[quest_id]["title"], Color(1.0, 0.88, 0.48))
+	return true
+
+
+func record_npc_talk(npc_id: String, zone_id: String) -> void:
+	_record_quest_event("talk", npc_id, zone_id)
+
+
+func record_monster_death(monster_id: String, zone_id: String) -> void:
+	_record_quest_event("kill", monster_id, zone_id)
+
+
+func _record_quest_event(event: String, target: String, zone_id: String) -> void:
+	var changed := false
+	for quest_id in quest_progress:
+		if quest_status(quest_id) != QuestStatus.ACTIVE:
+			continue
+		var progress: Dictionary = quest_progress[quest_id]
+		var objective: Dictionary = GameData.QUESTS[quest_id]["objectives"][int(progress["step"])]
+		if objective["event"] != event or objective["target"] != target or objective["zone"] != zone_id:
+			continue
+		progress["count"] = int(progress["count"]) + 1
+		if int(progress["count"]) >= int(objective["count"]):
+			progress["step"] = int(progress["step"]) + 1
+			progress["count"] = 0
+		changed = true
+	if changed:
+		emit_signal("quests_changed")
+
+
+func turn_in_quest(quest_id: String, npc_id: String, zone_id: String) -> bool:
+	if quest_id.is_empty() or quest_for_npc(npc_id, zone_id) != quest_id or quest_status(quest_id) != QuestStatus.READY:
+		return false
+	quest_progress[quest_id]["claimed"] = true
+	var quest: Dictionary = GameData.QUESTS[quest_id]
+	var reward: Dictionary = quest["reward"]
+	zeny += int(reward["crowns"])
+	add_exp(int(reward["base_exp"]), int(reward["job_exp"]))
+	emit_signal("quests_changed")
+	emit_signal("log_message", "Quest complete: %s" % quest["title"], Color(1.0, 0.88, 0.48))
+	emit_signal("log_message", "Quest reward: %s" % quest_reward_text(quest_id), Color(0.75, 0.96, 0.72))
+	return true
+
+
+func quest_reward_text(quest_id: String) -> String:
+	var reward: Dictionary = GameData.QUESTS[quest_id]["reward"]
+	return "%d Crowns  •  %d Base EXP  •  %d Job EXP" % [reward["crowns"], reward["base_exp"], reward["job_exp"]]
 
 
 func _process(delta: float) -> void:

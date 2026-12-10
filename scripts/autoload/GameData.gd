@@ -439,6 +439,24 @@ const ZONES := {
 }
 
 
+const QUESTS := {
+	"aurelia_road": {
+		"title": "Trouble on the Aurelia Road",
+		"giver": "kafra",
+		"giver_zone": "town",
+		"offer": "Our supply runners won't use the Aurelia road. Rosy Slimes are spilling onto the trail and swallowing anything the carts shake loose.\n\nHead to Aurelia Plains, clear out three Rosy Slimes, then report back to me.",
+		"ongoing": "Follow the trail into Aurelia Plains and look for the pink slimes. Clear three of them and come back to the harbor.",
+		"turn_in": "Back in one piece, I see. The runners can get their carts through now. You've earned your pay.",
+		"completed": "The supply carts are rolling again. You have the harbor's thanks, Wayfarer.",
+		"objectives": [
+			{"event": "kill", "target": "poring", "zone": "meadow", "count": 3, "text": "Defeat Rosy Slimes in Aurelia Plains"},
+			{"event": "talk", "target": "kafra", "zone": "town", "count": 1, "text": "Report to the Bayfront Steward in Marina Bay"},
+		],
+		"reward": {"crowns": 200, "base_exp": 60, "job_exp": 45},
+	},
+}
+
+
 static func get_element_multiplier(atk_elem: String, def_elem: String) -> float:
 	if ELEMENT_TABLE.has(atk_elem) and ELEMENT_TABLE[atk_elem].has(def_elem):
 		return float(ELEMENT_TABLE[atk_elem][def_elem])

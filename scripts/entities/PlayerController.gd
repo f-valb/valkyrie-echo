@@ -85,29 +85,22 @@ func _ready() -> void:
 
 func _refresh_job_sprite() -> void:
 	var c := GameState.outfit_color
-	var has_custom := (c != Color.WHITE)
 	match GameState.job_id:
 		"swordsman":
-			var tint := c if has_custom else Color(0.86, 0.90, 0.96)
-			sprite.setup_glb("res://assets/models3d/characters/Knight.glb", 0.94, "melee", tint)
+			sprite.setup_glb("res://assets/models3d/characters/Knight.glb", 0.94, "melee", Color(0.86, 0.90, 0.96))
 		"paladin":
-			var tint := c.lerp(Color(1.0, 0.96, 0.80), 0.25) if has_custom else Color(1.0, 0.96, 0.78)
-			sprite.setup_glb("res://assets/models3d/characters/Knight.glb", 1.18, "melee", tint)
+			sprite.setup_glb("res://assets/models3d/characters/Knight.glb", 1.18, "melee", Color(1.0, 0.96, 0.78))
 		"mage":
-			var tint := c if has_custom else Color(0.82, 0.90, 1.0)
-			sprite.setup_glb("res://assets/models3d/characters/Mage.glb", 0.98, "mage", tint)
+			sprite.setup_glb("res://assets/models3d/characters/Mage.glb", 0.98, "mage", Color(0.82, 0.90, 1.0))
 		"archer":
-			var tint := c if has_custom else Color(0.84, 1.0, 0.84)
-			sprite.setup_glb("res://assets/models3d/characters/Rogue_Hooded.glb", 0.95, "ranged", tint)
+			sprite.setup_glb("res://assets/models3d/characters/Rogue_Hooded.glb", 0.95, "ranged", Color(0.84, 1.0, 0.84))
 		"assassin":
-			var tint := c if has_custom else Color(0.76, 0.62, 0.98)
-			sprite.setup_glb("res://assets/models3d/characters/Rogue.glb", 0.96, "melee", tint)
+			sprite.setup_glb("res://assets/models3d/characters/Rogue.glb", 0.96, "melee", Color(0.76, 0.62, 0.98))
 		"berserker":
-			var tint := c if has_custom else Color(1.0, 0.66, 0.56)
-			sprite.setup_glb("res://assets/models3d/characters/Barbarian.glb", 1.12, "melee", tint)
+			sprite.setup_glb("res://assets/models3d/characters/Barbarian.glb", 1.12, "melee", Color(1.0, 0.66, 0.56))
 		_:
-			var tint := c if has_custom else Color(0.95, 0.92, 0.86)
-			sprite.setup_glb("res://assets/models3d/characters/Barbarian.glb", 0.88, "melee", tint)
+			sprite.setup_glb("res://assets/models3d/characters/Barbarian.glb", 0.88, "melee", Color(0.95, 0.92, 0.86))
+	sprite.apply_outfit_dye(c)
 	sprite.set_job_accessories(GameState.job_id, c)
 
 
@@ -187,8 +180,11 @@ func try_tame_monster(preferred_item: String = "") -> void:
 		return
 
 	GameState.consume_item(item_id, 1)
-	sprite.set_facing(mob.global_position - global_position)
-	sprite.play_attack("cast")
+	var direction := mob.global_position - global_position
+	direction.y = 0.0
+	if direction.length_squared() > 0.001:
+		sprite.facing_vec = direction.normalized()
+	sprite.trigger_attack(0.36, "cast")
 	AudioManager.play_sfx("sfx_cast")
 	CombatVFX.spawn_shockwave(get_parent(), mob.global_position, Color(1.0, 0.65, 0.92), 2.8)
 

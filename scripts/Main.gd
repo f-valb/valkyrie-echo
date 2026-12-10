@@ -37,7 +37,7 @@ func _ready() -> void:
 	hud.player = player
 	add_child(hud)
 
-	player.npc_interacted.connect(hud.open_npc_dialog)
+	player.npc_interacted.connect(_on_npc_interacted)
 	GameState.zone_change_requested.connect(_load_zone)
 	GameState.pets_changed.connect(_sync_active_pet)
 
@@ -69,12 +69,18 @@ func _ready() -> void:
 	_load_zone(start_zone, start_spawn)
 
 
+func _on_npc_interacted(npc: NPCEntity) -> void:
+	GameState.record_npc_talk(npc.npc_id, GameState.current_zone)
+	hud.open_npc_dialog(npc)
+
+
 func _load_zone(zone_id: String, spawn_pos: Vector3) -> void:
+	hud.close_npc_dialog()
 	GameState.current_zone = zone_id
 
-	# Clear old dynamic entities (keep player)
+	# Clear old dynamic entities, keeping the player and their companion.
 	for c in entities_root.get_children():
-		if c != player:
+		if c != player and c != active_pet:
 			c.queue_free()
 
 	var built := ZoneBuilder.build_zone(zone_id, world_root)

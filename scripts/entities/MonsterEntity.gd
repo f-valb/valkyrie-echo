@@ -31,6 +31,8 @@ var respawn_timer: float = 0.0
 
 func setup(p_id: String, spawn_pos: Vector3) -> void:
 	monster_id = p_id
+	var spawn_zone := GameState.current_zone
+	died.connect(func(monster: MonsterEntity): GameState.record_monster_death(monster.monster_id, spawn_zone))
 	data = GameData.MONSTERS[p_id]
 	home_pos = spawn_pos
 	position = spawn_pos
@@ -52,9 +54,10 @@ func setup(p_id: String, spawn_pos: Vector3) -> void:
 	hp_label = Label3D.new()
 	hp_label.position = Vector3(0, (4.3 if data.get("is_mvp", false) else 2.25), 0)
 	hp_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	hp_label.font_size = 36 if data.get("is_mvp", false) else 30
-	hp_label.pixel_size = 0.0085
-	hp_label.outline_size = 10
+	hp_label.fixed_size = true
+	hp_label.font_size = 28 if data.get("is_mvp", false) else 24
+	hp_label.pixel_size = 0.00085
+	hp_label.outline_size = 6
 	add_child(hp_label)
 	_update_label()
 

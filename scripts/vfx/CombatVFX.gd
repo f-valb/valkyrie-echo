@@ -141,6 +141,7 @@ static func spawn_slash_ribbon(parent: Node3D, origin: Vector3, forward_dir: Vec
 
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	st.set_normal(Vector3.UP)
 	var segs := 28 if is_spin else 16
 	var arc := TAU if is_spin else PI * 0.88
 	var start_a := -arc * 0.5
