@@ -7,7 +7,7 @@ const WARNING_SHADER := preload("res://shaders/ground_attack_windup.gdshader")
 var _radius: float
 
 
-func start(center: Vector3, radius: float, duration: float, color: Color, ground_offset: float = 0.05) -> void:
+func start(center: Vector3, radius: float, duration: float, color: Color, surface_bias: float = 0.05) -> void:
 	top_level = true
 	global_position = center
 	_radius = radius
@@ -17,13 +17,13 @@ func start(center: Vector3, radius: float, duration: float, color: Color, ground
 	var material := ShaderMaterial.new()
 	material.shader = WARNING_SHADER
 	material.set_shader_parameter("warning_color", color)
+	material.set_shader_parameter("surface_bias", surface_bias)
 
 	var marker := MeshInstance3D.new()
 	marker.mesh = mesh
 	marker.material_override = material
 	marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	marker.rotation_degrees.x = -90.0
-	marker.position.y = ground_offset
 	add_child(marker)
 
 	var windup := create_tween()
