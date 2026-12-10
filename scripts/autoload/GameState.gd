@@ -32,6 +32,7 @@ var sp: int = 50
 # Temporary buffs
 var buff_endure: float = 0.0
 var buff_conc: float = 0.0
+var _job_buffs: Dictionary = {}
 
 # Equipment slots: { "id": String, "refine": int, "cards": Array[String] } or null
 var equipment := {
@@ -132,6 +133,7 @@ func reset_new_game() -> void:
 	outfit_color_name = "Default"
 	buff_endure = 0.0
 	buff_conc = 0.0
+	_job_buffs.clear()
 	god_mode = false
 	hp = get_max_hp()
 	sp = get_max_sp()
@@ -231,6 +233,7 @@ func make_save_data() -> Dictionary:
 
 
 func restore_save_data(data: Dictionary) -> void:
+	_job_buffs.clear()
 	for field in SAVED_FIELDS:
 		if field == "hotbar":
 			hotbar.assign(data[field])
@@ -249,6 +252,34 @@ func _process(delta: float) -> void:
 		buff_endure = maxf(0.0, buff_endure - delta)
 	if buff_conc > 0.0:
 		buff_conc = maxf(0.0, buff_conc - delta)
+	var expired := false
+	for skill_id in _job_buffs.keys():
+		var buff: Dictionary = _job_buffs[skill_id]
+		buff["remaining"] -= delta
+		if buff["remaining"] <= 0.0:
+			_job_buffs.erase(skill_id)
+			expired = true
+	if expired:
+		emit_signal("stats_changed")
+
+
+func apply_job_buff(skill_id: String, skill_level: int) -> void:
+	var skill: Dictionary = GameData.SKILLS[skill_id]
+	var levels := clampi(skill_level, 1, int(skill["max_lv"])) - 1
+	_job_buffs[skill_id] = {
+		"remaining": float(skill["duration"]),
+		"stat_bonus": float(skill.get("stat_bonus", 0.0)) + levels * float(skill.get("stat_per_lv", 0.0)),
+		"def_bonus": int(skill.get("def_bonus", 0)) + levels * int(skill.get("def_per_lv", 0)),
+		"atk_bonus": float(skill.get("atk_bonus", 0.0)) + levels * float(skill.get("atk_per_lv", 0.0)),
+		"poise": bool(skill.get("poise", false)),
+	}
+
+
+func has_job_buff_poise() -> bool:
+	for buff in _job_buffs.values():
+		if buff["poise"]:
+			return true
+	return false
 
 
 func get_total_stat(stat_name: String) -> int:
@@ -265,8 +296,14 @@ func get_total_stat(stat_name: String) -> int:
 		for cid in eq.get("cards", []):
 			var citem: Dictionary = GameData.ITEMS.get(cid, {})
 			val += int(citem.get(stat_name, 0)) + int(citem.get("all_stats", 0))
-	if buff_conc > 0.0 and (stat_name == "agi" or stat_name == "dex"):
-		val = int(float(val) * 1.18)
+	if stat_name == "agi" or stat_name == "dex":
+		var bonus := 0.0
+		for buff in _job_buffs.values():
+			bonus += float(buff["stat_bonus"])
+		if buff_conc > 0.0:
+			val = int(float(val) * 1.18)
+		if bonus > 0.0:
+			val += maxi(1, roundi(float(val) * bonus))
 	return val
 
 
@@ -319,7 +356,11 @@ func get_atk() -> int:
 		refine_atk = int(w.get("refine", 0)) * (2 + wlv * 2)
 		for cid in w.get("cards", []):
 			card_atk += int(GameData.ITEMS.get(cid, {}).get("atk", 0))
-	return status_atk + weapon_atk + refine_atk + card_atk + get_pet_atk_bonus()
+	var atk := status_atk + weapon_atk + refine_atk + card_atk + get_pet_atk_bonus()
+	var bonus := 0.0
+	for buff in _job_buffs.values():
+		bonus += float(buff["atk_bonus"])
+	return atk + roundi(float(atk) * bonus)
 
 
 func get_matk() -> int:
@@ -341,6 +382,8 @@ func get_hard_def() -> int:
 			total += int(item.get("def", 0)) + int(eq.get("refine", 0)) * 2
 	if buff_endure > 0.0:
 		total += 12
+	for buff in _job_buffs.values():
+		total += int(buff["def_bonus"])
 	return mini(total, 85)
 
 

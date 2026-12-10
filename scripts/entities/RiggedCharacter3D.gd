@@ -271,10 +271,10 @@ func trigger_attack(duration: float = 0.36, style_override: String = "") -> void
 			_play_state(k, true, 0.08)
 
 
-func trigger_hit_flash() -> void:
+func trigger_hit_flash(flinch: bool = true) -> void:
 	_hit_flash_timer = 0.16
 	_set_overlay_emission(Color(1.0, 0.72, 0.55), 0.24)
-	if not is_dead and _one_shot_timer <= 0.0 and not _is_slime:
+	if flinch and not is_dead and _one_shot_timer <= 0.0 and not _is_slime:
 		_one_shot_timer = 0.24
 		_play_state("hit", true, 0.06)
 

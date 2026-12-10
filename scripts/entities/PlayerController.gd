@@ -286,7 +286,13 @@ func _execute_skill(skill_id: String, mob: MonsterEntity, t_pos: Vector3) -> voi
 		elif skill_id == "improve_conc":
 			GameState.buff_conc = 25.0
 			FloatingText.spawn(get_parent(), global_position, "CONCENTRATION!", Color(0.55, 1.0, 0.62), 34)
-		CombatVFX.spawn_shockwave(get_parent(), global_position, Color(0.95, 0.9, 0.45), 2.5)
+		elif sk.has("duration"):
+			GameState.apply_job_buff(skill_id, sk_lv)
+			JobBuffVFX.spawn(self, skill_id, elem_col)
+			var label_height := 1.05 if skill_id == "divine_aegis" else 0.5
+			FloatingText.spawn(get_parent(), global_position + Vector3.UP * label_height, str(sk["name"]).to_upper(), elem_col, 38)
+		if not sk.has("duration"):
+			CombatVFX.spawn_shockwave(get_parent(), global_position, Color(0.95, 0.9, 0.45), 2.5)
 		AudioManager.play_sfx("sfx_cast")
 	elif stype == "debuff" and mob != null and mob.is_alive():
 		mob.take_damage(1, false, self, "provoke")
@@ -463,7 +469,7 @@ func receive_damage(raw_atk: int, _attacker: Node3D) -> void:
 	var hard_red := 1.0 - float(GameState.get_hard_def()) / 100.0
 	var dmg := maxi(1, int(float(raw_atk) * hard_red) - GameState.get_soft_def())
 	GameState.hp = maxi(0, GameState.hp - dmg)
-	sprite.trigger_hit_flash()
+	sprite.trigger_hit_flash(not GameState.has_job_buff_poise())
 	FloatingText.spawn(get_parent(), global_position, "-%d" % dmg, Color(1.0, 0.32, 0.32), 36)
 	GameState.emit_signal("stats_changed")
 

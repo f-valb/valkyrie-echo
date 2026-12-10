@@ -165,7 +165,8 @@ const SKILLS := {
 	"smoke_veil": {
 		"name": "Smoke Veil", "icon": "res://assets/icons/armor.png",
 		"type": "buff", "element": "Shadow", "sp": 14, "cast": 0.0, "acd": 0.6, "range": 0.0,
-		"max_lv": 5, "desc": "Cloaks you in shadow, boosting AGI, DEX & DEF for 22s."
+		"max_lv": 5, "duration": 22.0, "stat_bonus": 0.16, "stat_per_lv": 0.02, "def_bonus": 5, "def_per_lv": 1,
+		"desc": "Cloaks you in smoke for 22s: +16–24% AGI and DEX and +5–9 DEF."
 	},
 	"crimson_tempest": {
 		"name": "Crimson Tempest", "icon": "res://assets/icons/skill_magnum.png",
@@ -189,7 +190,8 @@ const SKILLS := {
 	"divine_aegis": {
 		"name": "Divine Aegis", "icon": "res://assets/icons/armor.png",
 		"type": "buff", "element": "Holy", "sp": 16, "cast": 0.0, "acd": 0.7, "range": 0.0,
-		"max_lv": 5, "desc": "Golden barrier granting heavy DEF/MDEF & poise for 20s."
+		"max_lv": 5, "duration": 20.0, "def_bonus": 16, "def_per_lv": 2, "poise": true,
+		"desc": "Raises a golden barrier for 20s: +16–24 DEF and no hit flinch."
 	},
 	"grand_judgement": {
 		"name": "Grand Judgement", "icon": "res://assets/icons/skill_storm.png",
@@ -213,7 +215,8 @@ const SKILLS := {
 	"war_cry": {
 		"name": "War Cry", "icon": "res://assets/icons/skill_magnum.png",
 		"type": "buff", "element": "Fire", "sp": 16, "cast": 0.0, "acd": 0.7, "range": 0.0,
-		"max_lv": 5, "desc": "Fierce roar granting unstoppable poise and battle fervor for 20s."
+		"max_lv": 5, "duration": 20.0, "atk_bonus": 0.12, "atk_per_lv": 0.02, "poise": true,
+		"desc": "Roars for 20s of battle fervor: +12–20% physical ATK and no hit flinch."
 	},
 	"earthshaker": {
 		"name": "Earthshaker", "icon": "res://assets/icons/skill_magnum.png",
