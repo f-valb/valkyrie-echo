@@ -289,7 +289,8 @@ func _execute_skill(skill_id: String, mob: MonsterEntity, t_pos: Vector3) -> voi
 		elif sk.has("duration"):
 			GameState.apply_job_buff(skill_id, sk_lv)
 			JobBuffVFX.spawn(self, skill_id, elem_col)
-			FloatingText.spawn(get_parent(), global_position + Vector3.UP * 0.5, str(sk["name"]).to_upper(), elem_col, 38)
+			var label_height := 1.05 if skill_id == "divine_aegis" else 0.5
+			FloatingText.spawn(get_parent(), global_position + Vector3.UP * label_height, str(sk["name"]).to_upper(), elem_col, 38)
 		if not sk.has("duration"):
 			CombatVFX.spawn_shockwave(get_parent(), global_position, Color(0.95, 0.9, 0.45), 2.5)
 		AudioManager.play_sfx("sfx_cast")

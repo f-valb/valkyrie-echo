@@ -65,26 +65,35 @@ func _smoke() -> void:
 	smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	smoke.one_shot = true
 	smoke.explosiveness = 0.9
-	smoke.amount = 32
+	smoke.amount = 26
 	smoke.lifetime = 1.5
 	smoke.direction = Vector3.UP
-	smoke.spread = 65.0
-	smoke.initial_velocity_min = 0.75
-	smoke.initial_velocity_max = 1.45
+	smoke.spread = 80.0
+	smoke.initial_velocity_min = 1.0
+	smoke.initial_velocity_max = 2.6
 	smoke.gravity = Vector3.ZERO
 	smoke.scale_amount_min = 0.62
 	smoke.scale_amount_max = 1.28
 	var ramp := Gradient.new()
 	ramp.offsets = PackedFloat32Array([0.0, 0.23, 0.62, 1.0])
-	ramp.colors = PackedColorArray([Color(0.64, 0.38, 0.88, 0.18), Color(0.40, 0.24, 0.57, 0.67), Color(0.24, 0.12, 0.35, 0.49), Color(0.17, 0.09, 0.25, 0.0)])
+	ramp.colors = PackedColorArray([Color(0.45, 0.25, 0.60, 0.18), Color(0.37, 0.21, 0.49, 0.8), Color(0.26, 0.14, 0.37, 0.55), Color(0.17, 0.09, 0.25, 0.0)])
 	smoke.color_ramp = ramp
-	var cloud := SphereMesh.new()
-	cloud.radius = 0.34
-	cloud.height = 0.68
-	cloud.radial_segments = 12
-	cloud.rings = 6
+
+	var falloff := Gradient.new()
+	falloff.set_color(0, Color.WHITE)
+	falloff.set_color(1, Color(1.0, 1.0, 1.0, 0.0))
+	var texture := GradientTexture2D.new()
+	texture.gradient = falloff
+	texture.fill = GradientTexture2D.FILL_RADIAL
+	texture.fill_from = Vector2(0.5, 0.5)
+	texture.fill_to = Vector2(1.0, 0.5)
+	var cloud := QuadMesh.new()
+	cloud.size = Vector2(1.6, 1.25)
 	var material := StandardMaterial3D.new()
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	material.albedo_texture = texture
 	material.vertex_color_use_as_albedo = true
 	cloud.material = material
 	smoke.mesh = cloud
