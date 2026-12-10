@@ -78,6 +78,17 @@ A standalone native **3D Fantasy Action-RPG** for macOS and desktop built in **G
    godot4 --headless --path . --export-release "macOS" builds/macos/ValkyrieEcho-macOS.zip
    ```
 
+The title screen offers **Continue** when a usable local save is available. **New Game** starts
+fresh and asks for confirmation before replacing an existing save. The game autosaves every
+30 seconds, on zone transitions, and when you close the game window. Continue returns you
+to the last zone's entry point.
+
+Run the save regression test with an isolated user-data directory:
+
+```bash
+XDG_DATA_HOME="$(mktemp -d)" godot4 --headless --path . tests/save_manager_test.tscn
+```
+
 ---
 
 ## Project Structure
@@ -90,6 +101,7 @@ A standalone native **3D Fantasy Action-RPG** for macOS and desktop built in **G
 │   ├── autoload/
 │   │   ├── GameData.gd             # Zones, classes, skills, weapons, items, monsters & bosses
 │   │   ├── GameState.gd            # Player stats, equipment, pets, outfit colors & GM cheats
+│   │   ├── SaveManager.gd          # Versioned local saves and autosave
 │   │   └── AudioManager.gd         # Procedural BGM & combat SFX
 │   ├── entities/
 │   │   ├── RiggedCharacter3D.gd    # Rigged 3D models, distinct class gear & outfit tinting
