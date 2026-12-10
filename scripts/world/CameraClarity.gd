@@ -158,12 +158,7 @@ func _layout_labels(camera: Camera3D, candidates: Array[Dictionary], occupied: A
 			break
 		var label: Label3D = candidate.mob.hp_label
 		var anchor: Vector3 = candidate.mob.to_global(Vector3.UP * candidate.mob.hp_label_height)
-		var attempts := 4 if priority else 1
-		for step in range(attempts):
-			var lift := float(step) * 0.45
-			var center := anchor + Vector3.UP * lift
-			if camera.is_position_behind(center):
-				continue
+		for center in _label_centers(camera, label, anchor, priority):
 			var rect := _label_rect(camera, label, center)
 			if not viewport_rect.encloses(rect):
 				continue
@@ -192,6 +187,26 @@ func _layout_labels(camera: Camera3D, candidates: Array[Dictionary], occupied: A
 			shown.append(label)
 	for candidate in candidates:
 		candidate.mob.hp_label.visible = candidate.mob.hp_label in shown
+
+
+func _label_centers(camera: Camera3D, label: Label3D, anchor: Vector3, priority: bool) -> PackedVector3Array:
+	var centers := PackedVector3Array()
+	if priority:
+		for step in range(4):
+			var center := anchor + Vector3.UP * (float(step) * 0.45)
+			if not camera.is_position_behind(center):
+				centers.append(center)
+	elif not camera.is_position_behind(anchor):
+		var rect := _label_rect(camera, label, anchor)
+		var depth := -camera.to_local(anchor).z
+		centers.append(anchor)
+		for row in range(3):
+			for column in [0.0, -0.33, 0.33]:
+				if row == 0 and column == 0.0:
+					continue
+				var offset := rect.size * Vector2(column, -row)
+				centers.append(camera.project_position(rect.get_center() + offset, depth))
+	return centers
 
 
 func _stack_priority_label(rect: Rect2, center: Vector2, viewport_rect: Rect2, priority_rects: Array[Rect2]) -> float:

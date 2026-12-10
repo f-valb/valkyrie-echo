@@ -173,4 +173,19 @@ func _verify_priority_fallback(main: Node, monsters: Array[Node], boss: Node3D) 
 		printerr("Expected an offscreen boss not to consume any of the six visible label slots.")
 		return false
 	print("PASS label cap: offscreen boss does not displace any on-screen labels.")
+	var anchor := camera.project_position(Vector2(640.0, 310.0), depth + 9.0)
+	selected.global_position = anchor - Vector3.UP * selected.hp_label_height
+	var default_rect: Rect2 = clarity._label_rect(camera, selected.hp_label, anchor)
+	var obstacle := Rect2(default_rect.end - Vector2(36.0, 18.0), Vector2(36.0, 100.0))
+	occupied.assign([obstacle])
+	candidates = [{"mob": selected, "priority": 2}]
+	clarity._layout_labels(camera, candidates, occupied, viewport_rect, null)
+	var placed_rect: Rect2 = clarity._label_rect(camera, selected.hp_label, selected.hp_label.global_position)
+	if not selected.hp_label.visible or placed_rect.intersects(obstacle):
+		printerr("Expected a separated monster's label to move past a partial screen-space overlap.")
+		return false
+	if not selected.hp_label.no_depth_test or not boss.hp_label.no_depth_test:
+		printerr("Expected world geometry not to depth-clip either monster HP label.")
+		return false
+	print("PASS separated HP labels: clear a partial overlap and render without depth clipping.")
 	return true

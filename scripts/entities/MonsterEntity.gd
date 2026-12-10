@@ -56,6 +56,7 @@ func setup(p_id: String, spawn_pos: Vector3) -> void:
 	hp_label_height = 4.3 if data.get("is_mvp", false) else 2.25
 	hp_label.position.y = hp_label_height
 	hp_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	hp_label.no_depth_test = true
 	hp_label.fixed_size = true
 	hp_label.font_size = 28 if data.get("is_mvp", false) else 24
 	hp_label.pixel_size = 0.00085
