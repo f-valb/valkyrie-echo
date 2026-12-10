@@ -7,6 +7,8 @@ var _cache: Dictionary = {}
 
 
 func _ready() -> void:
+	if AudioServer.get_driver_name() == "Dummy":
+		return
 	_bgm_player = AudioStreamPlayer.new()
 	_bgm_player.volume_db = -10.0
 	add_child(_bgm_player)
@@ -36,7 +38,7 @@ func _load_wav(name: String, loop: bool) -> AudioStream:
 
 
 func play_bgm(bgm_name: String) -> void:
-	if bgm_name == _current_bgm:
+	if _bgm_player == null or bgm_name == _current_bgm:
 		return
 	_current_bgm = bgm_name
 	var stream := _load_wav(bgm_name, true)
@@ -46,6 +48,8 @@ func play_bgm(bgm_name: String) -> void:
 
 
 func play_sfx(sfx_name: String) -> void:
+	if _sfx_players.is_empty():
+		return
 	var stream := _load_wav(sfx_name, false)
 	if stream == null:
 		return

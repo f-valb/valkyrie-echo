@@ -232,7 +232,7 @@ func trigger_attack(duration: float = 0.36, style_override: String = "") -> void
 
 func trigger_hit_flash() -> void:
 	_hit_flash_timer = 0.16
-	_set_overlay_emission(Color(1.0, 0.72, 0.55), 0.75)
+	_set_overlay_emission(Color(1.0, 0.72, 0.55), 0.24)
 	if not is_dead and _one_shot_timer <= 0.0 and not _is_slime:
 		_one_shot_timer = 0.24
 		_play_state("hit", true, 0.06)
@@ -255,6 +255,22 @@ func set_tint(c: Color) -> void:
 	var final_c := Color(c.r * _base_tint.r, c.g * _base_tint.g, c.b * _base_tint.b, 1.0)
 	for m in _meshes:
 		_apply_tint_to_mesh(m, final_c)
+
+
+func apply_outfit_dye(color: Color) -> void:
+	if color == Color.WHITE:
+		return
+	for m in _meshes:
+		var part := String(m.name).get_slice("_", 1)
+		if part not in ["Cape", "Hat", "Helmet"]:
+			continue
+		for i in range(m.get_surface_override_material_count()):
+			var original := m.mesh.surface_get_material(i) as StandardMaterial3D
+			if original == null:
+				continue
+			var dyed := original.duplicate() as StandardMaterial3D
+			dyed.albedo_color *= color
+			m.set_surface_override_material(i, dyed)
 
 
 func _apply_tint_to_mesh(m: MeshInstance3D, c: Color) -> void:
