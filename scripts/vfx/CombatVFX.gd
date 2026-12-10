@@ -1,6 +1,18 @@
 class_name CombatVFX
 extends Node
 
+const COMBAT_CLARITY_SHADER := preload("res://shaders/combat_clarity.gdshader")
+
+
+static func _effect_material(effect: GeometryInstance3D, color: Color, opacity: float) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = COMBAT_CLARITY_SHADER
+	material.set_shader_parameter("tint", Color(color.r, color.g, color.b, color.a * opacity))
+	effect.material_override = material
+	effect.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	effect.add_to_group("combat_clarity_vfx")
+	return material
+
 
 static func spawn_burst(parent: Node3D, pos: Vector3, color: Color, radius: float = 1.6, amount: int = 26, height: float = 1.0) -> void:
 	var holder := Node3D.new()
@@ -27,20 +39,15 @@ static func spawn_burst(parent: Node3D, pos: Vector3, color: Color, radius: floa
 	p.scale_amount_curve = taper
 	var sp := PrismMesh.new()
 	sp.size = Vector3(0.085, 0.31, 0.085)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.emission_enabled = true
-	mat.emission = color
-	mat.emission_energy_multiplier = 3.2
-	sp.material = mat
 	p.mesh = sp
+	_effect_material(p, color, 0.65)
 	holder.add_child(p)
 	p.emitting = true
 
 	var light := OmniLight3D.new()
 	light.light_color = color
-	light.light_energy = 3.2
-	light.omni_range = radius * 3.8
+	light.light_energy = 0.9
+	light.omni_range = radius * 2.5
 	holder.add_child(light)
 
 	var tw := holder.create_tween()
@@ -62,12 +69,7 @@ static func spawn_bolt_rain(parent: Node3D, target_pos: Vector3, color: Color, b
 		cyl.bottom_radius = 0.24
 		cyl.height = 2.0
 		spear.mesh = cyl
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = color
-		mat.emission_enabled = true
-		mat.emission = color
-		mat.emission_energy_multiplier = 4.0
-		spear.material_override = mat
+		_effect_material(spear, color, 0.8)
 		holder.add_child(spear)
 
 		var tw := holder.create_tween()
@@ -91,6 +93,7 @@ static func spawn_shockwave(parent: Node3D, center: Vector3, color: Color, max_r
 	rmat.set_shader_parameter("circle_tex", load("res://assets/textures/magic_circle.png"))
 	rmat.set_shader_parameter("rune_color", color)
 	rmat.set_shader_parameter("spin_speed", 3.5)
+	rmat.set_shader_parameter("intensity", 0.95)
 	ring.material_override = rmat
 	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(ring)
@@ -159,23 +162,14 @@ static func spawn_slash_ribbon(parent: Node3D, origin: Vector3, forward_dir: Vec
 
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
-	var mat := StandardMaterial3D.new()
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = Color(color.r, color.g, color.b, 0.92)
-	mat.emission_enabled = true
-	mat.emission = color
-	mat.emission_energy_multiplier = 3.6
-	mi.material_override = mat
+	var mat := _effect_material(mi, color, 0.75)
 	holder.add_child(mi)
 
 	var tw := holder.create_tween()
 	tw.set_parallel(true)
 	tw.tween_property(holder, "rotation:y", yaw + (TAU * 0.9 if is_spin else 1.1), 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_property(holder, "scale", Vector3(1.28, 1.0, 1.28), 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(mat, "albedo_color:a", 0.0, 0.24)
+	tw.tween_property(mat, "shader_parameter/tint", Color(color.r, color.g, color.b, 0.0), 0.24)
 	tw.chain().tween_callback(holder.queue_free)
 
 
@@ -185,8 +179,8 @@ static func spawn_ground_decal(parent: Node3D, pos: Vector3, color: Color, radiu
 	decal.size = Vector3(radius * 2.0, 1.6, radius * 2.0)
 	decal.texture_albedo = load("res://assets/textures/magic_circle.png")
 	decal.texture_emission = load("res://assets/textures/magic_circle.png")
-	decal.modulate = Color(color.r, color.g, color.b, 0.78)
-	decal.emission_energy = 1.4
+	decal.modulate = Color(color.r, color.g, color.b, 0.58)
+	decal.emission_energy = 0.85
 	decal.albedo_mix = 0.85
 	parent.add_child(decal)
 
