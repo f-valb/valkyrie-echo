@@ -1,0 +1,118 @@
+extends SceneTree
+
+
+func _initialize() -> void:
+	_capture.call_deferred()
+
+
+func _capture() -> void:
+	var args := OS.get_cmdline_user_args()
+	var verify := args.size() == 3 and args[2] == "--verify"
+	if (args.size() != 2 and not verify) or args[0] not in ["column", "jeepney", "boss"]:
+		printerr("Usage: --script tools/camera_clarity_capture.gd -- <column|jeepney|boss> <output.png> [--verify]")
+		quit(1)
+		return
+
+	seed(18)
+	var main = load("res://scenes/Main.tscn").instantiate()
+	root.add_child(main)
+	var zone := "manila" if args[0] == "jeepney" else "crypt"
+	var spawn: Vector3
+	var pitch: float
+	match args[0]:
+		"column":
+			spawn = Vector3(-9, 0, 1.0)
+			pitch = -11.0
+		"jeepney":
+			spawn = Vector3(-6.2, 0, 0.0)
+			pitch = -5.0
+		"boss":
+			spawn = Vector3(0, 0, -9.7)
+			pitch = -24.0
+	main._load_zone(zone, spawn)
+	await process_frame
+	main.hud.hide()
+	main.player.set_physics_process(false)
+	main.player.set_process(false)
+	main.camera_rig.pitch_deg = pitch
+	main.camera_rig.global_position = spawn + Vector3(0, 1.95, 0)
+
+	for mob in get_nodes_in_group("monsters"):
+		mob.set_process(false)
+
+	var boss: Node3D
+	if args[0] == "boss":
+		var positions := [
+			Vector3(-1.55, 0, -9.9), Vector3(1.4, 0, -10.2),
+			Vector3(-1.25, 0, -11.5), Vector3(0.9, 0, -12.0),
+			Vector3(-2.2, 0, -11.8), Vector3(2.15, 0, -12.2),
+		]
+		for mob in get_nodes_in_group("monsters"):
+			if mob.monster_id == "dark_lord_mvp":
+				boss = mob
+			else:
+				mob.position = positions.pop_front()
+		boss.target_player = main.player
+		boss.state = 2
+		boss.boss_skill_cd = 0.0
+		boss.hp = int(boss.max_hp * 0.6)
+		boss._update_label()
+		root.get_node("GameState").hp = 9999
+		main.player.target_monster = boss
+		boss._process(0.0)
+		for mob in get_nodes_in_group("monsters"):
+			mob.set_process(false)
+		var vfx = load("res://scripts/vfx/CombatVFX.gd")
+		vfx.spawn_bolt_rain(main.entities_root, spawn + Vector3(0.25, 0, 0.7), Color(0.45, 0.8, 1.0), 5)
+
+	for i in range(15 if args[0] == "boss" else 30):
+		await process_frame
+	await RenderingServer.frame_post_draw
+	var result := root.get_texture().get_image().save_png(args[1])
+	if result != OK:
+		printerr("Could not save screenshot: ", error_string(result))
+		quit(1)
+		return
+	if verify and not await _verify_clarity(main, args[0], boss):
+		quit(1)
+		return
+	quit()
+
+
+func _verify_clarity(main: Node, view: String, boss: Node3D) -> bool:
+	if view == "boss":
+		var labels := 0
+		var monsters := get_nodes_in_group("monsters")
+		for mob in monsters:
+			if mob.hp_label.visible:
+				labels += 1
+		var effects := get_nodes_in_group("combat_clarity_vfx")
+		if labels < 1 or labels > 6 or labels >= monsters.size() or not boss.hp_label.visible or effects.is_empty():
+			printerr("Expected fewer labels with the focused boss retained, and live clarity VFX.")
+			return false
+		var masks: PackedVector4Array = effects[0].material_override.get_shader_parameter("actor_masks")
+		if masks[0].z <= 0.0 or masks[1].z <= 0.0:
+			printerr("Expected VFX masks for the player and nearby monsters.")
+			return false
+		print("PASS boss: focused label retained, clustered labels suppressed, combat masks active.")
+		return true
+
+	var prop_position := Vector3(-9, 0, 6) if view == "column" else Vector3(-6.2, 0, 5.0)
+	var faded: Array[MeshInstance3D] = []
+	for prop in main.world_root.get_children():
+		if prop is Node3D and prop.position.is_equal_approx(prop_position):
+			for mesh in prop.find_children("*", "MeshInstance3D", true, false):
+				if mesh.transparency > 0.9:
+					faded.append(mesh)
+	if faded.is_empty():
+		printerr("Expected the foreground ", view, " to be faded.")
+		return false
+	main.camera_rig.yaw_deg += 180.0
+	for i in range(30):
+		await process_frame
+	for mesh in faded:
+		if mesh.transparency > 0.0:
+			printerr("Expected ", view, " opacity to restore after orbiting away.")
+			return false
+	print("PASS ", view, ": fades when blocking the view and restores after orbiting away.")
+	return true

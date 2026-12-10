@@ -84,6 +84,7 @@ func _load_zone(zone_id: String, spawn_pos: Vector3) -> void:
 			c.queue_free()
 
 	var built := ZoneBuilder.build_zone(zone_id, world_root)
+	camera_rig.set_occlusion_world(world_root)
 	player.set_grid(built["grid"])
 	player.global_position = spawn_pos
 	camera_rig.global_position = spawn_pos + Vector3(0, 1.1, 0)

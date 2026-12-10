@@ -16,6 +16,7 @@ var target_player: Node3D = null
 var sprite: RiggedCharacter3D
 var _death_linger: float = 0.0
 var hp_label: Label3D
+var hp_label_height: float
 var wander_target: Vector3 = Vector3.ZERO
 var state_timer: float = 1.5
 var attack_cd: float = 0.0
@@ -52,7 +53,8 @@ func setup(p_id: String, spawn_pos: Vector3) -> void:
 		add_child(aura)
 
 	hp_label = Label3D.new()
-	hp_label.position = Vector3(0, (4.3 if data.get("is_mvp", false) else 2.25), 0)
+	hp_label_height = 4.3 if data.get("is_mvp", false) else 2.25
+	hp_label.position.y = hp_label_height
 	hp_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	hp_label.font_size = 36 if data.get("is_mvp", false) else 30
 	hp_label.pixel_size = 0.0085
