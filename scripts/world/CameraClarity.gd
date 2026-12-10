@@ -150,6 +150,7 @@ func _layout_labels(camera: Camera3D, candidates: Array[Dictionary], occupied: A
 			return a.distance < b.distance
 		return a.mob.get_instance_id() < b.mob.get_instance_id())
 	var shown: Array[Label3D] = []
+	var priority_rects: Array[Rect2] = []
 	for candidate in candidates:
 		var priority: bool = candidate.priority < 2
 		if not priority and shown.size() >= LABEL_LIMIT:
@@ -169,6 +170,8 @@ func _layout_labels(camera: Camera3D, candidates: Array[Dictionary], occupied: A
 				continue
 			label.global_position = center
 			occupied.append(rect)
+			if priority:
+				priority_rects.append(rect)
 			shown.append(label)
 			break
 		if priority and label not in shown:
@@ -177,11 +180,30 @@ func _layout_labels(camera: Camera3D, candidates: Array[Dictionary], occupied: A
 				var rect := _label_rect(camera, label, anchor)
 				var margin := (rect.size * 0.5).min(viewport_rect.size * 0.5)
 				var center := rect.get_center().clamp(viewport_rect.position + margin, viewport_rect.end - margin)
+				center.y = _stack_priority_label(rect, center, viewport_rect, priority_rects)
 				label.global_position = camera.project_position(center, -camera.to_local(anchor).z)
-				occupied.append(_label_rect(camera, label, label.global_position))
+				rect = _label_rect(camera, label, label.global_position)
+				occupied.append(rect)
+				priority_rects.append(rect)
 			shown.append(label)
 	for candidate in candidates:
 		candidate.mob.hp_label.visible = candidate.mob.hp_label in shown
+
+
+func _stack_priority_label(rect: Rect2, center: Vector2, viewport_rect: Rect2, priority_rects: Array[Rect2]) -> float:
+	var half := rect.size * 0.5
+	var slots: Array[float] = [center.y]
+	for placed in priority_rects:
+		slots.append(placed.position.y - half.y - 1.0)
+		slots.append(placed.end.y + half.y + 1.0)
+	slots.sort_custom(func(a: float, b: float) -> bool: return absf(a - center.y) < absf(b - center.y))
+	for y in slots:
+		var slot := Rect2(Vector2(center.x, y) - half, rect.size)
+		if slot.position.y < viewport_rect.position.y or slot.end.y > viewport_rect.end.y:
+			continue
+		if not priority_rects.any(func(placed: Rect2) -> bool: return slot.intersects(placed)):
+			return y
+	return center.y
 
 
 func _label_rect(camera: Camera3D, label: Label3D, world_center: Vector3) -> Rect2:

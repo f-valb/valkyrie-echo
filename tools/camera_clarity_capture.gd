@@ -125,7 +125,9 @@ func _verify_priority_fallback(main: Node, monsters: Array[Node], boss: Node3D) 
 	var viewport_rect := root.get_visible_rect()
 	var anchor_height: float = boss.hp_label_height
 	var depth := -camera.to_local(boss.global_position + Vector3.UP * anchor_height).z
-	boss.global_position = camera.project_position(Vector2(8.0, 100.0), depth) - Vector3.UP * anchor_height
+	var edge_world := camera.project_position(Vector2(8.0, 100.0), depth)
+	boss.global_position = edge_world - Vector3.UP * anchor_height
+	selected.global_position = edge_world - Vector3.UP * selected.hp_label_height
 	var candidates: Array[Dictionary] = [
 		{"mob": selected, "priority": 0, "body": clarity._body_rect(camera, selected.global_position, 1.9, 0.65)},
 		{"mob": boss, "priority": 1, "body": clarity._body_rect(camera, boss.global_position, 4.1, 1.15)},
@@ -133,8 +135,9 @@ func _verify_priority_fallback(main: Node, monsters: Array[Node], boss: Node3D) 
 	var occupied: Array[Rect2] = [viewport_rect]
 	clarity._layout_labels(camera, candidates, occupied, viewport_rect, null)
 	var boss_rect: Rect2 = clarity._label_rect(camera, boss.hp_label, boss.hp_label.global_position)
-	if not selected.hp_label.visible or not boss.hp_label.visible or not viewport_rect.grow(0.1).encloses(boss_rect):
-		printerr("Expected both crowded priority labels to remain visible and the edge label to be clamped.")
+	var target_rect: Rect2 = clarity._label_rect(camera, selected.hp_label, selected.hp_label.global_position)
+	if not selected.hp_label.visible or not boss.hp_label.visible or not viewport_rect.grow(0.1).encloses(boss_rect) or boss_rect.intersects(target_rect):
+		printerr("Expected both crowded priority labels to remain visible and stack at the viewport edge.")
 		return false
-	print("PASS priority labels: selected target survives blocked slots and the boss label clamps to the viewport.")
+	print("PASS priority labels: selected target and boss stay visible and stack at the viewport edge.")
 	return true
