@@ -487,11 +487,11 @@ func _append_log(msg: String, col: Color) -> void:
 	log_box.append_text("[color=#%s]%s[/color]\n" % [col.to_html(false), msg])
 
 
-func _make_window(title: String, pos: Vector2, min_sz: Vector2) -> Dictionary:
+func _make_window(title: String, pos: Vector2, min_sz: Vector2, fit_content: bool = false) -> Dictionary:
 	var w := PanelContainer.new()
 	w.theme = _hud_theme
 	w.position = pos
-	w.custom_minimum_size = min_sz
+	w.custom_minimum_size = Vector2(min_sz.x, 0) if fit_content else min_sz
 	w.visible = false
 	w.add_theme_stylebox_override("panel", _make_panel_style())
 	add_child(w)
@@ -515,13 +515,19 @@ func _make_window(title: String, pos: Vector2, min_sz: Vector2) -> Dictionary:
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.custom_minimum_size = Vector2(min_sz.x - 20, min_sz.y - 54)
+	scroll.custom_minimum_size = Vector2(min_sz.x - 20, 0 if fit_content else min_sz.y - 54)
 	root_vb.add_child(scroll)
 
 	var content := VBoxContainer.new()
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	content.add_theme_constant_override("separation", 5)
 	scroll.add_child(content)
+	if fit_content:
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		content.minimum_size_changed.connect(func():
+			scroll.custom_minimum_size.y = minf(content.get_combined_minimum_size().y, min_sz.y - 54)
+			w.reset_size.call_deferred()
+		)
 
 	return {"panel": w, "title": t, "content": content}
 
@@ -551,12 +557,12 @@ func _build_windows() -> void:
 	npc_title = npc["title"]
 	npc_vbox = npc["content"]
 
-	var story := _make_window("Story", Vector2(382, 178), Vector2(454, 366))
+	var story := _make_window("Story", Vector2(382, 178), Vector2(454, 366), true)
 	win_story = story["panel"]
 	story_title = story["title"]
 	story_vbox = story["content"]
 
-	var journal := _make_window("Quest Journal (Alt+J)", Vector2(24, 238), Vector2(353, 290))
+	var journal := _make_window("Quest Journal (Alt+J)", Vector2(24, 238), Vector2(353, 290), true)
 	win_journal = journal["panel"]
 	journal_vbox = journal["content"]
 
