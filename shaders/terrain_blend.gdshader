@@ -72,13 +72,15 @@ void fragment() {
 	float rgh_b = texture(roughness_b, uv_b).r;
 
 	float macro = fbm(world_pos.xz * 0.14);
-	float detail = vnoise(world_pos.xz * 0.65);
+	float detail = vnoise(world_pos.xz * 0.66 + vec2(18.0, 5.0));
+	float flecks = vnoise(world_pos.xz * 2.4);
 	float slope_mask = smoothstep(0.6, 2.8, world_pos.y);
-	float blend = clamp(smoothstep(0.36, 0.72, macro * 0.78 + detail * 0.22) * blend_strength + slope_mask * 0.55, 0.0, 1.0);
+	float blend = clamp(smoothstep(0.31, 0.67, macro * 0.60 + detail * 0.31 + flecks * 0.09)
+		* blend_strength + slope_mask * 0.55, 0.0, 1.0);
 
-	vec3 albedo = mix(col_a, col_b, blend);
+	vec3 albedo = mix(col_a, col_b, blend) * mix(0.77, 1.13, macro * 0.68 + detail * 0.32);
 	vec3 nrm = mix(nrm_a, nrm_b, blend);
-	float rgh = mix(rgh_a, rgh_b, blend);
+	float rgh = mix(rgh_a, rgh_b, blend) + (flecks - 0.5) * 0.08;
 
 	// Optional reflective damp puddles (showcases Godot 4.7 SSR)
 	if (puddle_strength > 0.01) {
