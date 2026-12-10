@@ -967,7 +967,10 @@ func _open_npc_services(npc: NPCEntity) -> void:
 			if npc.npc_id == "plaza_lamplighter":
 				match GameState.quest_status("intramuros_lanterns"):
 					GameState.QuestStatus.AVAILABLE:
-						dialogue = "Speak with the Intramuros Guide if you're looking to help in the plaza."
+						if GameState.quest_for_npc("kafra", "manila") == "intramuros_lanterns":
+							dialogue = "Speak with the Intramuros Guide if you're looking to help in the plaza."
+						else:
+							dialogue = "I light these lanterns every evening so travelers can find their way through the plaza."
 					GameState.QuestStatus.READY, GameState.QuestStatus.COMPLETE:
 						dialogue = "Thanks for looking after the plaza, Wayfarer."
 			_quest_label(npc_vbox, dialogue, Color(0.94, 0.94, 0.98))
