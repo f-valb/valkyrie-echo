@@ -4,6 +4,7 @@ extends CanvasLayer
 const INK := Color("#101926")
 const PAPER := Color("#e6e6e4")
 const GOLD := Color("#d7ba81")
+const CHARACTER_PANEL_GAP := 16.0
 
 var player: PlayerController
 var _hud_theme: Theme
@@ -418,7 +419,7 @@ func _make_window(title: String, pos: Vector2, min_sz: Vector2) -> Dictionary:
 
 
 func _build_windows() -> void:
-	var s := _make_window("Character Status (Alt+A)", Vector2(24, 180), Vector2(310, 340))
+	var s := _make_window("Character Status (Alt+A)", Vector2(24, 208), Vector2(310, 340))
 	win_stats = s["panel"]
 	stats_vbox = s["content"]
 
@@ -426,13 +427,16 @@ func _build_windows() -> void:
 	win_equip = e["panel"]
 	equip_vbox = e["content"]
 
-	var inv := _make_window("Inventory (Alt+E)", Vector2(672, 180), Vector2(320, 340))
+	var inv := _make_window("Inventory (Alt+E)", Vector2(0, 180), Vector2(320, 340))
 	win_inv = inv["panel"]
 	inv_vbox = inv["content"]
 
-	var sk := _make_window("Skill Tree (Alt+S)", Vector2(348, 80), Vector2(330, 340))
+	var sk := _make_window("Skill Tree (Alt+S)", Vector2(0, 80), Vector2(330, 340))
 	win_skills = sk["panel"]
 	skills_vbox = sk["content"]
+	win_stats.resized.connect(_layout_character_panels)
+	win_skills.resized.connect(_layout_character_panels)
+	_layout_character_panels()
 
 	var npc := _make_window("NPC", Vector2(430, 120), Vector2(400, 380))
 	win_npc = npc["panel"]
@@ -446,6 +450,11 @@ func _build_windows() -> void:
 	var pt := _make_window("Tamed Companion Pets (Alt+P)", Vector2(360, 120), Vector2(410, 360))
 	win_pets = pt["panel"]
 	pets_vbox = pt["content"]
+
+
+func _layout_character_panels() -> void:
+	win_skills.position.x = win_stats.position.x + win_stats.size.x + CHARACTER_PANEL_GAP
+	win_inv.position.x = win_skills.position.x + win_skills.size.x + CHARACTER_PANEL_GAP
 
 
 func _clear(node: Node) -> void:
