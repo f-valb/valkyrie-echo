@@ -129,7 +129,7 @@ func _validate_character(data: Dictionary) -> bool:
 	for id in hotbar:
 		if id != "" and not _known_id(id, GameData.SKILLS) and not _known_id(id, GameData.ITEMS):
 			return false
-	if not _validate_items(data) or not _validate_pets(data):
+	if not _validate_items(data) or not _validate_pets(data) or not _validate_quests(data):
 		return false
 	for field in ["outfit_color", "zone_spawn"]:
 		var values: Variant = data.get(field)
@@ -138,6 +138,29 @@ func _validate_character(data: Dictionary) -> bool:
 		for value in values:
 			if not _number(value) or absf(value) > 10000.0:
 				return false
+	return true
+
+
+func _validate_quests(data: Dictionary) -> bool:
+	var quests: Variant = data.get("quest_progress", {})
+	if not quests is Dictionary:
+		return false
+	for quest_id in quests:
+		if not _known_id(quest_id, GameData.QUESTS):
+			return false
+		var progress: Variant = quests[quest_id]
+		if not progress is Dictionary or not progress.get("claimed") is bool:
+			return false
+		if not _normalize_int(progress, "step") or not _normalize_int(progress, "count"):
+			return false
+		var objectives: Array = GameData.QUESTS[quest_id]["objectives"]
+		var step: int = progress["step"]
+		if step > objectives.size() or (progress["claimed"] and step < objectives.size()):
+			return false
+		var count_limit: int = objectives[step]["count"] if step < objectives.size() else 1
+		if progress["count"] >= count_limit:
+			return false
+	data["quest_progress"] = quests
 	return true
 
 

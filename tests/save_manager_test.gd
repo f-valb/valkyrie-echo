@@ -29,6 +29,8 @@ func _ready() -> void:
 	GameState.active_pet_uid = pet["uid"]
 	pet["bond"] = 60
 	GameState.set_outfit_color(Color(0.2, 0.7, 0.3), "Test Dye")
+	_check(GameState.accept_quest("aurelia_road", "kafra", "town"), "can start the starter quest")
+	GameState.record_monster_death("poring", "meadow")
 	GameState.current_zone = "manila"
 	GameState.zone_spawn = Vector3(0, 0, 12)
 
@@ -44,6 +46,7 @@ func _ready() -> void:
 		GameState.reset_new_game()
 		_check(GameState.current_zone == "town" and GameState.tamed_pets.is_empty(), "New Game resets zone and pets")
 		_check(GameState.outfit_color == Color.WHITE, "New Game resets outfit")
+		_check(GameState.quest_progress.is_empty(), "New Game resets quest progress")
 		GameState.restore_save_data(saved)
 		_check(GameState.make_save_data() == expected, "loading restores GameState without starter rewards")
 		_check(GameState.add_tamed_pet("poring")["uid"] == int(pet["uid"]) + 1, "pet UIDs survive loading")
@@ -52,6 +55,11 @@ func _ready() -> void:
 	_check(not SaveManager.save_game(), "invalid snapshots are rejected before replacing the save")
 	_check(SaveManager.read_save() == expected, "the previous save survives a rejected write")
 	_check(not FileAccess.file_exists(SaveManager.TEMP_PATH), "rejected temporary saves are deleted")
+
+	var pre_quest_save := expected.duplicate(true)
+	pre_quest_save.erase("quest_progress")
+	_write_fixture(JSON.stringify({"version": SaveManager.SAVE_VERSION, "character": pre_quest_save}))
+	_check(SaveManager.read_save().get("quest_progress") == {}, "pre-quest saves start without quest progress")
 
 	_write_fixture("{ not JSON")
 	_check(SaveManager.read_save().is_empty(), "malformed JSON is unavailable")

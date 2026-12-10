@@ -217,7 +217,7 @@ const SAVED_FIELDS := [
 	"player_name", "job_id", "base_lv", "job_lv", "base_exp", "job_exp", "stat_points",
 	"skill_points", "zeny", "hp", "sp", "stats", "learned_skills", "equipment", "inventory",
 	"kafra_storage", "hotbar", "current_zone", "save_zone", "tamed_pets", "active_pet_uid",
-	"_next_pet_uid", "outfit_color_name",
+	"_next_pet_uid", "outfit_color_name", "quest_progress",
 ]
 
 
