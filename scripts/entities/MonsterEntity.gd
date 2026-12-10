@@ -5,6 +5,10 @@ signal died(monster: MonsterEntity)
 
 enum AIState { IDLE, WANDER, CHASE, ATTACK, DEAD }
 
+const GroundAttackWindup := preload("res://scripts/vfx/GroundAttackWindup.gd")
+const ARCHLICH_NOVA_RADIUS := 4.0
+const ARCHLICH_NOVA_WINDUP := 1.35
+
 var monster_id: String = "poring"
 var data: Dictionary = {}
 var home_pos: Vector3 = Vector3.ZERO
@@ -21,6 +25,7 @@ var state_timer: float = 1.5
 var attack_cd: float = 0.0
 var boss_skill_cd: float = 5.0
 var summoned_slaves: bool = false
+var _nova_windup: GroundAttackWindup
 
 # Status effects
 var freeze_timer: float = 0.0
@@ -168,6 +173,7 @@ func take_damage(amount: int, is_crit: bool, attacker: Node3D, status: String = 
 
 func _die() -> void:
 	state = AIState.DEAD
+	_cancel_nova()
 	sprite.trigger_death()
 	hp_label.visible = false
 	_death_linger = 1.05
@@ -217,6 +223,31 @@ func _respawn() -> void:
 	hp_label.visible = true
 	visible = true
 	_update_label()
+
+
+func _start_archlich_nova(color: Color) -> void:
+	_nova_windup = GroundAttackWindup.new()
+	add_child(_nova_windup)
+	_nova_windup.start(target_player.global_position, ARCHLICH_NOVA_RADIUS, ARCHLICH_NOVA_WINDUP, color, 0.34)
+	_nova_windup.impact.connect(_impact_archlich_nova.bind(color))
+	sprite.is_moving = false
+	sprite.trigger_attack(ARCHLICH_NOVA_WINDUP, "cast")
+
+
+func _impact_archlich_nova(color: Color) -> void:
+	var windup := _nova_windup
+	_nova_windup = null
+	CombatVFX.spawn_shockwave(get_parent(), windup.global_position, color, ARCHLICH_NOVA_RADIUS)
+	AudioManager.play_sfx("sfx_spell")
+	if is_instance_valid(target_player) and not target_player.is_queued_for_deletion() and windup.contains(target_player.global_position):
+		if target_player.has_method("receive_damage"):
+			target_player.receive_damage(int(float(data["atk"]) * 1.45), self)
+
+
+func _cancel_nova() -> void:
+	if _nova_windup != null:
+		_nova_windup.queue_free()
+		_nova_windup = null
 
 
 func _process(delta: float) -> void:
@@ -278,7 +309,8 @@ func _process(delta: float) -> void:
 				global_position += diff.normalized() * spd * 0.55 * delta
 				state_timer -= delta
 		AIState.CHASE, AIState.ATTACK:
-			if target_player == null or global_position.distance_to(home_pos) > 22.0:
+			if not is_instance_valid(target_player) or global_position.distance_to(home_pos) > 22.0:
+				_cancel_nova()
 				target_player = null
 				state = AIState.IDLE
 				return
@@ -303,8 +335,15 @@ func _process(delta: float) -> void:
 						slave.state = AIState.CHASE
 						get_parent().add_child(slave)
 				boss_skill_cd -= delta
+				if _nova_windup != null:
+					return
 				if boss_skill_cd <= 0.0 and dist < 11.0:
 					boss_skill_cd = 6.5
+					if monster_id == "dark_lord_mvp":
+						if diff.length_squared() > 0.01:
+							sprite.facing_vec = diff.normalized()
+						_start_archlich_nova(boss_col)
+						return
 					sprite.trigger_attack(0.45, "cast")
 					CombatVFX.spawn_shockwave(get_parent(), target_player.global_position, boss_col, 4.5)
 					CombatVFX.spawn_ground_decal(get_parent(), target_player.global_position, boss_col, 4.0)
