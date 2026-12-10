@@ -4,6 +4,7 @@ extends Node3D
 var npc_id: String = "kafra"
 var npc_name: String = "Guild Steward"
 var role: String = "kafra"
+var dialogue: String = ""
 var sprite: RiggedCharacter3D
 
 
@@ -11,6 +12,7 @@ func setup(data: Dictionary) -> void:
 	npc_id = str(data["id"])
 	npc_name = str(data["name"])
 	role = str(data["role"])
+	dialogue = str(data.get("dialogue", ""))
 	position = data["pos"]
 
 	sprite = RiggedCharacter3D.new()

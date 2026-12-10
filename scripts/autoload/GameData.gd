@@ -450,12 +450,40 @@ const QUESTS := {
 		"offer": "Our supply runners won't use the Aurelia road. Rosy Slimes are spilling onto the trail and swallowing anything the carts shake loose.\n\nHead to Aurelia Plains, clear out three Rosy Slimes, then report back to me.",
 		"ongoing": "Follow the trail into Aurelia Plains and look for the pink slimes. Clear three of them and come back to the harbor.",
 		"turn_in": "Back in one piece, I see. The runners can get their carts through now. You've earned your pay.",
-		"completed": "The supply carts are rolling again. You have the harbor's thanks, Wayfarer.",
+		"completed": "The supply carts are rolling again. You have the harbor's thanks, Wayfarer. If you follow the shipment to Manila, look for the Intramuros Guide.",
 		"objectives": [
 			{"event": "kill", "target": "poring", "zone": "meadow", "count": 3, "text": "Defeat Rosy Slimes in Aurelia Plains"},
 			{"event": "talk", "target": "kafra", "zone": "town", "count": 1, "text": "Report to the Bayfront Steward in Marina Bay"},
 		],
 		"reward": {"crowns": 200, "base_exp": 60, "job_exp": 45},
+	},
+	"intramuros_lanterns": {
+		"title": "The Last Lantern Oil",
+		"giver": "kafra",
+		"giver_zone": "manila",
+		"requires": "aurelia_road",
+		"offer": "The Bayfront Steward's carts made it to Intramuros, but something scorched the cargo. Find the Plaza Lamplighter on the east side of the plaza. They'll know what we can still salvage.",
+		"ongoing": "The cargo came in along the east side of the plaza. Check with the Lamplighter and bring word back to me.",
+		"turn_in": "There's only one intact tin of oil. The night watch needs it to light the gate. The clinic needs it to keep treating patients after dark. Where should the oil go?",
+		"objectives": [
+			{"event": "talk", "target": "plaza_lamplighter", "zone": "manila", "count": 1, "text": "Speak with the Plaza Lamplighter"},
+			{"event": "kill", "target": "drops", "zone": "manila", "count": 1, "text": "Defeat the Ember Slime in Intramuros"},
+			{"event": "talk", "target": "kafra", "zone": "manila", "count": 1, "text": "Report to the Intramuros Guide"},
+		],
+		"choices": {
+			"watch": {
+				"label": "Light the gate",
+				"outcome": "Sent the oil to the night watch",
+				"dialogue": "The gate will stay lit tonight, and the watch can guide late arrivals safely inside. The captain sent this payment with their thanks.",
+				"reward": {"crowns": 360, "base_exp": 80, "job_exp": 60},
+			},
+			"clinic": {
+				"label": "Keep the clinic open",
+				"outcome": "Sent the oil to the clinic",
+				"dialogue": "The healers can keep seeing patients after dark. They set aside a few remedies for your next trip.",
+				"reward": {"base_exp": 80, "job_exp": 60, "items": {"red_potion": 3, "blue_potion": 2}},
+			},
+		},
 	},
 }
 
