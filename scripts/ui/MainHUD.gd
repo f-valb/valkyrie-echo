@@ -31,6 +31,7 @@ var win_equip: PanelContainer
 var win_skills: PanelContainer
 var win_npc: PanelContainer
 var win_story: PanelContainer
+var win_journal: PanelContainer
 var win_cheats: PanelContainer
 var win_pets: PanelContainer
 
@@ -43,6 +44,7 @@ var npc_vbox: VBoxContainer
 var story_title: Label
 var story_vbox: VBoxContainer
 var story_npc: NPCEntity
+var journal_vbox: VBoxContainer
 var cheats_vbox: VBoxContainer
 var pets_vbox: VBoxContainer
 
@@ -143,6 +145,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				KEY_Q: _toggle_win(win_equip)
 				KEY_S: _toggle_win(win_skills)
 				KEY_P: _toggle_win(win_pets)
+				KEY_J: _toggle_win(win_journal)
 		elif event.keycode == KEY_ENTER or event.keycode == KEY_SLASH or event.keycode == KEY_QUOTELEFT:
 			if cheat_input != null:
 				cheat_input.grab_focus()
@@ -151,7 +154,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					cheat_input.caret_column = 1
 				get_viewport().set_input_as_handled()
 		elif event.keycode == KEY_ESCAPE:
-			for w in [win_stats, win_inv, win_equip, win_skills, win_npc, win_story, win_cheats, win_pets]:
+			for w in [win_stats, win_inv, win_equip, win_skills, win_npc, win_story, win_journal, win_cheats, win_pets]:
 				w.visible = false
 
 
@@ -210,7 +213,7 @@ func _build_status_panel() -> void:
 
 	var btn_row := HBoxContainer.new()
 	btn_row.add_theme_constant_override("separation", 4)
-	for pair in [["Stats", "stats"], ["Equip", "equip"], ["Items", "inv"], ["Skills", "skills"], ["Pets", "pets"], ["Cheats", "cheats"]]:
+	for pair in [["Stats", "stats"], ["Equip", "equip"], ["Items", "inv"], ["Skills", "skills"], ["Pets", "pets"], ["Journal", "journal"], ["Cheats", "cheats"]]:
 		var b := Button.new()
 		b.text = pair[0]
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -221,6 +224,7 @@ func _build_status_panel() -> void:
 				"inv": _toggle_win(win_inv)
 				"skills": _toggle_win(win_skills)
 				"pets": _toggle_win(win_pets)
+				"journal": _toggle_win(win_journal)
 				"cheats": _toggle_win(win_cheats)
 		)
 		btn_row.add_child(b)
@@ -339,6 +343,52 @@ func _refresh_quests() -> void:
 		_quest_label(quest_tracker_content, _quest_objective_text(quest_id), Color(0.84, 0.92, 1.0))
 	if win_story.visible and is_instance_valid(story_npc):
 		_refresh_story()
+	_refresh_journal()
+
+
+func _refresh_journal() -> void:
+	_clear(journal_vbox)
+	var gold := Color(1.0, 0.89, 0.54)
+	var blue := Color(0.84, 0.92, 1.0)
+	var green := Color(0.68, 0.92, 0.74)
+	var muted := Color(0.65, 0.70, 0.80)
+	_quest_label(journal_vbox, "ACTIVE QUESTS", gold)
+	var has_active := false
+	for quest_id in GameData.QUESTS:
+		var status := GameState.quest_status(quest_id)
+		if status != GameState.QuestStatus.ACTIVE and status != GameState.QuestStatus.READY:
+			continue
+		has_active = true
+		var quest: Dictionary = GameData.QUESTS[quest_id]
+		var progress: Dictionary = GameState.quest_progress[quest_id]
+		var step := int(progress["step"])
+		_quest_label(journal_vbox, quest["title"], Color.WHITE)
+		for i in range(quest["objectives"].size()):
+			var objective: Dictionary = quest["objectives"][i]
+			var count := int(objective["count"])
+			var prefix := "✓" if i < step else ("▸" if i == step else "·")
+			var current := count if i < step else (int(progress["count"]) if i == step else 0)
+			var text := "%s  %s" % [prefix, objective["text"]]
+			if count > 1:
+				text += "  (%d/%d)" % [current, count]
+			_quest_label(journal_vbox, text, blue if i == step else muted)
+		if status == GameState.QuestStatus.READY:
+			_quest_label(journal_vbox, "Ready to turn in", green)
+	if not has_active:
+		_quest_label(journal_vbox, "No active quests.", muted)
+	journal_vbox.add_child(HSeparator.new())
+	_quest_label(journal_vbox, "COMPLETED QUESTS", gold)
+	var has_completed := false
+	for quest_id in GameData.QUESTS:
+		if GameState.quest_status(quest_id) != GameState.QuestStatus.COMPLETE:
+			continue
+		has_completed = true
+		_quest_label(journal_vbox, "✓  %s" % GameData.QUESTS[quest_id]["title"], Color.WHITE)
+		var outcome := GameState.quest_outcome(quest_id)
+		if not outcome.is_empty():
+			_quest_label(journal_vbox, outcome["outcome"], green)
+	if not has_completed:
+		_quest_label(journal_vbox, "No completed quests yet.", muted)
 
 
 func _process(_delta: float) -> void:
@@ -505,6 +555,10 @@ func _build_windows() -> void:
 	win_story = story["panel"]
 	story_title = story["title"]
 	story_vbox = story["content"]
+
+	var journal := _make_window("Quest Journal (Alt+J)", Vector2(24, 238), Vector2(353, 290))
+	win_journal = journal["panel"]
+	journal_vbox = journal["content"]
 
 	var ch := _make_window("GM Cheat Console (F12)", Vector2(400, 90), Vector2(470, 460))
 	win_cheats = ch["panel"]
@@ -849,40 +903,50 @@ func _refresh_story() -> void:
 	var npc := story_npc
 	var zone_id := GameState.current_zone
 	var quest_id := GameState.quest_for_npc(npc.npc_id, zone_id)
+	if quest_id.is_empty():
+		close_npc_dialog()
+		return
 	var quest: Dictionary = GameData.QUESTS[quest_id]
 	var status := GameState.quest_status(quest_id)
-	var dialogue_key := {
-		GameState.QuestStatus.AVAILABLE: "offer",
-		GameState.QuestStatus.ACTIVE: "ongoing",
-		GameState.QuestStatus.READY: "turn_in",
-		GameState.QuestStatus.COMPLETE: "completed",
-	}
+	var choices: Dictionary = quest.get("choices", {})
 	story_title.text = npc.npc_name
 	_clear(story_vbox)
 	var gold := Color(1.0, 0.89, 0.54)
+	var white := Color(0.94, 0.94, 0.98)
 	_quest_label(story_vbox, quest["title"], gold)
-	_quest_label(story_vbox, quest[dialogue_key[status]], Color(0.94, 0.94, 0.98))
-	if status == GameState.QuestStatus.ACTIVE:
-		_quest_label(story_vbox, _quest_objective_text(quest_id), Color(0.84, 0.92, 1.0))
-	else:
-		var reward_label := "Reward received" if status == GameState.QuestStatus.COMPLETE else "Reward"
-		_quest_label(story_vbox, "%s: %s" % [reward_label, GameState.quest_reward_text(quest_id)], gold)
-
-	if status == GameState.QuestStatus.AVAILABLE or status == GameState.QuestStatus.READY:
-		var action := Button.new()
-		action.text = "Accept quest" if status == GameState.QuestStatus.AVAILABLE else "Turn in quest"
-		action.pressed.connect(func():
-			if status == GameState.QuestStatus.AVAILABLE:
-				GameState.accept_quest(quest_id, npc.npc_id, zone_id)
+	match status:
+		GameState.QuestStatus.AVAILABLE:
+			_quest_label(story_vbox, quest["offer"], white)
+			if choices.is_empty():
+				_quest_label(story_vbox, "Reward: " + GameState.quest_reward_text(quest_id), gold)
+			_add_story_button("Accept quest", func(): GameState.accept_quest(quest_id, npc.npc_id, zone_id))
+		GameState.QuestStatus.ACTIVE:
+			_quest_label(story_vbox, quest["ongoing"], white)
+			_quest_label(story_vbox, _quest_objective_text(quest_id), Color(0.84, 0.92, 1.0))
+		GameState.QuestStatus.READY:
+			_quest_label(story_vbox, quest["turn_in"], white)
+			if choices.is_empty():
+				_quest_label(story_vbox, "Reward: " + GameState.quest_reward_text(quest_id), gold)
+				_add_story_button("Turn in quest", func(): GameState.turn_in_quest(quest_id, npc.npc_id, zone_id))
 			else:
-				GameState.turn_in_quest(quest_id, npc.npc_id, zone_id)
-		)
-		story_vbox.add_child(action)
+				for id in choices:
+					var choice_id: String = id
+					_add_story_button(choices[id]["label"], func(): GameState.turn_in_quest(quest_id, npc.npc_id, zone_id, choice_id))
+					_quest_label(story_vbox, GameState.quest_reward_text(quest_id, choice_id), gold)
+		GameState.QuestStatus.COMPLETE:
+			var choice_id: String = GameState.quest_progress[quest_id].get("choice", "")
+			var outcome := GameState.quest_outcome(quest_id)
+			_quest_label(story_vbox, quest["completed"] if outcome.is_empty() else outcome["dialogue"], white)
+			_quest_label(story_vbox, "Reward received:\n" + GameState.quest_reward_text(quest_id, choice_id), gold)
 
-	var services := Button.new()
-	services.text = "Guild services"
-	services.pressed.connect(func(): _open_npc_services(npc))
-	story_vbox.add_child(services)
+	_add_story_button("Guild services", func(): _open_npc_services(npc))
+
+
+func _add_story_button(label: String, action: Callable) -> void:
+	var button := Button.new()
+	button.text = label
+	button.pressed.connect(action)
+	story_vbox.add_child(button)
 
 
 func _open_npc_services(npc: NPCEntity) -> void:
@@ -892,6 +956,8 @@ func _open_npc_services(npc: NPCEntity) -> void:
 	_clear(npc_vbox)
 
 	match npc.role:
+		"story":
+			_quest_label(npc_vbox, npc.dialogue, Color(0.94, 0.94, 0.98))
 		"job":
 			var intro := Label.new()
 			intro.text = "Choose your First Class path in Aethelgard!\nYou will receive a starter class weapon and core skills."

@@ -155,7 +155,9 @@ func quest_for_npc(npc_id: String, zone_id: String) -> String:
 	for quest_id in GameData.QUESTS:
 		var quest: Dictionary = GameData.QUESTS[quest_id]
 		if quest["giver"] == npc_id and quest["giver_zone"] == zone_id:
-			return quest_id
+			var required_quest: String = quest.get("requires", "")
+			if required_quest.is_empty() or quest_status(required_quest) == QuestStatus.COMPLETE:
+				return quest_id
 	return ""
 
 
@@ -194,23 +196,53 @@ func _record_quest_event(event: String, target: String, zone_id: String) -> void
 		emit_signal("quests_changed")
 
 
-func turn_in_quest(quest_id: String, npc_id: String, zone_id: String) -> bool:
+func turn_in_quest(quest_id: String, npc_id: String, zone_id: String, choice_id: String = "") -> bool:
 	if quest_id.is_empty() or quest_for_npc(npc_id, zone_id) != quest_id or quest_status(quest_id) != QuestStatus.READY:
 		return false
-	quest_progress[quest_id]["claimed"] = true
 	var quest: Dictionary = GameData.QUESTS[quest_id]
-	var reward: Dictionary = quest["reward"]
-	zeny += int(reward["crowns"])
+	var choices: Dictionary = quest.get("choices", {})
+	if (choices.is_empty() and not choice_id.is_empty()) or (not choices.is_empty() and not choices.has(choice_id)):
+		return false
+	var progress: Dictionary = quest_progress[quest_id]
+	if not choice_id.is_empty():
+		progress["choice"] = choice_id
+	progress["claimed"] = true
+	var reward := _quest_reward(quest_id, choice_id)
+	zeny += int(reward.get("crowns", 0))
 	add_exp(int(reward["base_exp"]), int(reward["job_exp"]))
+	var items: Dictionary = reward.get("items", {})
+	for item_id in items:
+		add_item(item_id, int(items[item_id]))
 	emit_signal("quests_changed")
 	emit_signal("log_message", "Quest complete: %s" % quest["title"], Color(1.0, 0.88, 0.48))
-	emit_signal("log_message", "Quest reward: %s" % quest_reward_text(quest_id), Color(0.75, 0.96, 0.72))
+	emit_signal("log_message", "Quest reward: %s" % quest_reward_text(quest_id, choice_id), Color(0.75, 0.96, 0.72))
 	return true
 
 
-func quest_reward_text(quest_id: String) -> String:
-	var reward: Dictionary = GameData.QUESTS[quest_id]["reward"]
-	return "%d Crowns  •  %d Base EXP  •  %d Job EXP" % [reward["crowns"], reward["base_exp"], reward["job_exp"]]
+func quest_outcome(quest_id: String) -> Dictionary:
+	var progress: Dictionary = quest_progress.get(quest_id, {})
+	var choices: Dictionary = GameData.QUESTS[quest_id].get("choices", {})
+	return choices.get(progress.get("choice", ""), {})
+
+
+func _quest_reward(quest_id: String, choice_id: String) -> Dictionary:
+	var quest: Dictionary = GameData.QUESTS[quest_id]
+	if choice_id.is_empty():
+		return quest["reward"]
+	return quest["choices"][choice_id]["reward"]
+
+
+func quest_reward_text(quest_id: String, choice_id: String = "") -> String:
+	var reward := _quest_reward(quest_id, choice_id)
+	var parts := PackedStringArray()
+	if reward.has("crowns"):
+		parts.append("%d Crowns" % reward["crowns"])
+	var items: Dictionary = reward.get("items", {})
+	for item_id in items:
+		parts.append("%d × %s" % [items[item_id], GameData.ITEMS[item_id]["name"]])
+	parts.append("%d Base EXP" % reward["base_exp"])
+	parts.append("%d Job EXP" % reward["job_exp"])
+	return "  •  ".join(parts)
 
 
 const SAVED_FIELDS := [
