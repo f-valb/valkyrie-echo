@@ -69,6 +69,8 @@ func setup_glb(glb_path: String, scale_f: float = 1.0, role_style: String = "mel
 
 	if glb_path.contains("/Skeleton_"):
 		_add_skeleton_regalia(tint, role_style == "cast")
+	if glb_path.contains("/monsters/"):
+		_add_creature_detail(glb_path.get_file().get_basename(), tint)
 
 	anim_player = _find_anim_player(model_root)
 	_build_anim_map()
@@ -105,6 +107,8 @@ func setup_slime(color: Color, scale_f: float = 1.0) -> void:
 	mat.emission_enabled = true
 	mat.emission = color * 0.25
 	mat.emission_energy_multiplier = 0.45
+	SurfaceDetail.apply_finish(mat, false)
+	mat.normal_scale = 0.16
 	_slime_body.material_override = mat
 	_slime_body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	model_root.add_child(_slime_body)
@@ -142,6 +146,18 @@ func setup_slime(color: Color, scale_f: float = 1.0) -> void:
 	core.height = 0.19
 	var jelly := _rig_mesh(_slime_body, core, Vector3(0.0, -0.18, 0.54), _acc_mat(color.darkened(0.28), 0.0, 0.24, 0.12))
 	jelly.scale = Vector3(0.8, 0.44, 0.36)
+	var bubble_mat := _acc_mat(color.lightened(0.32), 0.02, 0.17)
+	var bubble := SphereMesh.new()
+	bubble.radius = 0.07
+	bubble.height = 0.14
+	bubble.radial_segments = 12
+	bubble.rings = 6
+	for i in range(7):
+		var angle := i * TAU / 7.0 + 0.22
+		var rim := Vector3(cos(angle) * 0.51, -0.22 + 0.12 * sin(i * 2.0), sin(angle) * 0.48)
+		var nodule := _rig_mesh(_slime_body, bubble, rim, bubble_mat)
+		nodule.scale *= 0.60 + float(i % 3) * 0.23
+		nodule.scale.y *= 0.72
 
 
 func _clear_model() -> void:
@@ -253,6 +269,17 @@ func trigger_attack(duration: float = 0.36, style_override: String = "") -> void
 			var k := "atk_melee_%d" % (_combo_idx % 3)
 			_combo_idx += 1
 			_play_state(k, true, 0.08)
+
+
+func trigger_evade(duration: float) -> void:
+	if is_dead or anim_player == null or not anim_player.has_animation("Dodge_Forward"):
+		return
+	rotation.y = atan2(facing_vec.x, facing_vec.z) + _model_yaw_offset
+	_one_shot_timer = duration
+	_current_anim = "Dodge_Forward"
+	var clip := anim_player.get_animation(_current_anim)
+	anim_player.stop(true)
+	anim_player.play(_current_anim, 0.0, clip.length / duration)
 
 
 func trigger_hit_flash(flinch: bool = true) -> void:
@@ -403,20 +430,99 @@ func _rig_anchor(bone_name: String, fallback: Node3D, job_gear: bool = false) ->
 	var bone := _skeleton.find_bone(bone_name)
 	if bone < 0:
 		return fallback
-	var bind := Transform3D.IDENTITY
-	var part: Node3D = _skeleton
-	while part != model_root:
-		bind = part.transform * bind
-		part = part.get_parent() as Node3D
+	var rest := _model_bone_rest(bone)
 	var attachment := BoneAttachment3D.new()
 	attachment.bone_name = bone_name
 	_skeleton.add_child(attachment)
 	if job_gear:
 		_job_binds.append(attachment)
 	var anchor := Node3D.new()
-	anchor.transform = (bind * _skeleton.get_bone_global_rest(bone)).affine_inverse()
+	anchor.transform = rest.affine_inverse()
 	attachment.add_child(anchor)
 	return anchor
+
+
+func _model_bone_rest(bone: int) -> Transform3D:
+	var rest := _skeleton.get_bone_global_rest(bone)
+	var part: Node3D = _skeleton
+	while part != model_root:
+		rest = part.transform * rest
+		part = part.get_parent() as Node3D
+	return rest
+
+
+func _creature_crest(bone_name: String, offset: Vector3, size: Vector3, slope: Vector3,
+		material: Material) -> void:
+	var bone := _skeleton.find_bone(bone_name)
+	if bone < 0:
+		return
+	var anchor := _rig_anchor(bone_name, model_root)
+	var center := _model_bone_rest(bone).origin + offset
+	var crest := CylinderMesh.new()
+	crest.bottom_radius = 1.0
+	crest.top_radius = 0.08
+	crest.height = 2.0
+	crest.radial_segments = 5
+	var part := _rig_mesh(anchor, crest, center, material)
+	part.rotation_degrees = slope
+	part.scale = size
+
+
+func _add_creature_detail(family: String, tint: Color) -> void:
+	if _skeleton == null:
+		return
+	match family:
+		"Fox", "Wolf":
+			var fur_color := Color("#e6e0cd") if family == "Fox" else Color("#697984")
+			var mane := _acc_mat(fur_color.lerp(tint, 0.20), 0.0, 0.86)
+			for side in [-1.0, 1.0]:
+				_creature_crest("Neck2", Vector3(side * 0.23, -0.04, -0.09),
+					Vector3(0.16, 0.33, 0.14), Vector3(-35, 0, side * 125.0), mane)
+				_creature_crest("Neck1", Vector3(side * 0.22, -0.13, -0.16),
+					Vector3(0.145, 0.29, 0.11), Vector3(-34, 0, side * 146.0), mane)
+			_creature_crest("Tail4", Vector3(0, -0.03, -0.15),
+				Vector3(0.15, 0.28, 0.13), Vector3(-115, 0, 0), mane)
+		"Wasp":
+			var shell := _acc_mat(Color("#cc8843").lerp(tint, 0.16), 0.36, 0.30)
+			var sting := _acc_mat(Color("#302c39").lerp(tint, 0.10), 0.34, 0.28)
+			for side in [-1.0, 1.0]:
+				_creature_crest("Thorax", Vector3(side * 0.13, 0.11, -0.13),
+					Vector3(0.13, 0.28, 0.11), Vector3(-55, 0, side * -18.0), shell)
+				_creature_crest("Head", Vector3(side * 0.095, 0.13, 0.17),
+					Vector3(0.034, 0.21, 0.035), Vector3(38, 0, side * -21.0), sting)
+			_creature_crest("Sting", Vector3(0, -0.02, -0.12),
+				Vector3(0.086, 0.26, 0.08), Vector3(-105, 0, 0), sting)
+		"Spider":
+			var chitin := _acc_mat(Color("#433c29").lerp(tint, 0.26), 0.27, 0.42)
+			var jewel := _acc_mat(Color("#d6ad5f").lerp(tint, 0.22), 0.25, 0.34, 0.48)
+			for side in [-1.0, 1.0]:
+				_creature_crest("Abdomen", Vector3(side * 0.20, 0.28, -0.29),
+					Vector3(0.21, 0.31, 0.15), Vector3(-42, 0, side * -35.0), chitin)
+				_creature_crest("Head", Vector3(side * 0.14, 0.13, 0.24),
+					Vector3(0.085, 0.13, 0.06), Vector3(54, 0, side * -20.0), jewel)
+		"Frog":
+			var cap := _acc_mat(Color("#a45148").lerp(tint, 0.26), 0.05, 0.50)
+			var bloom := _acc_mat(Color("#ffd79a"), 0.08, 0.51, 0.22)
+			for i in range(5):
+				var side := float(i - 2)
+				_creature_crest("Body", Vector3(side * 0.15, -0.33 - absf(side) * 0.06, -0.10),
+					Vector3(0.12, 0.19 - absf(side) * 0.028, 0.105), Vector3(-36, 0, side * -16.0), cap if i % 2 == 0 else bloom)
+		"Snake_angry":
+			var scales := _acc_mat(Color("#4b3534").lerp(tint, 0.38), 0.32, 0.38)
+			for side in [-1.0, 1.0]:
+				_creature_crest("Neck", Vector3(side * 0.16, 0.026, -0.06),
+					Vector3(0.20, 0.31, 0.088), Vector3(-22, 0, side * -61.0), scales)
+				_creature_crest("Head", Vector3(side * 0.115, 0.12, -0.12),
+					Vector3(0.062, 0.21, 0.062), Vector3(-50, 0, side * -25.0), scales)
+		"Skeleton_Warrior", "Skeleton_Rogue", "Skeleton_Mage":
+			var alloy := _acc_mat(Color("#a39278").lerp(tint, 0.28), 0.58, 0.39)
+			var cowl := _acc_mat(Color("#343349").lerp(tint.darkened(0.55), 0.33), 0.14, 0.57)
+			var boss := family == "Skeleton_Mage"
+			for side in [-1.0, 1.0]:
+				_creature_crest("head", Vector3(side * 0.19, 0.22, 0.01),
+					Vector3(0.115, 0.27 if boss else 0.14, 0.09), Vector3(-15, 0, side * -28.0), alloy)
+				_creature_crest("chest", Vector3(side * 0.31, 0.02, -0.17),
+					Vector3(0.14, 0.34, 0.10), Vector3(-28, 0, side * 144.0), cowl)
 
 
 func _rig_mesh(parent: Node3D, shape: Mesh, at: Vector3, material: Material) -> MeshInstance3D:

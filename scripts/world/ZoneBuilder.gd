@@ -4,6 +4,7 @@ extends Node
 const GRID_HALF := 28  # 56x56 cell grid (-28..+28)
 const CELL_SIZE := 1.0
 const CLIMATE_SURFACES := ["sand_ripples", "snowpack", "basalt"]
+const MarinaLandmarks := preload("res://scripts/world/MarinaLandmarks.gd")
 
 
 static func make_pbr_mat(tex_name: String, uv_scale: float = 12.0, tint: Color = Color.WHITE) -> StandardMaterial3D:
@@ -781,36 +782,7 @@ static func _build_town(root: Node3D, grid: AStarGrid2D, portals: Array, npcs: A
 	# === 2. MARINA BAY SANDS (Photo-matched 3 flared glass towers + surfboard/aerofoil Sands SkyPark) ===
 	var mbs := Vector3(7.6, -0.45, -36.5)
 
-	# Procedural high-rise glass curtain-wall facade texture (teal-grey glass grid + subtle lit hotel rooms)
-	var fw := 64
-	var fh := 128
-	var fimg := Image.create(fw, fh, false, Image.FORMAT_RGBA8)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 202605
-	for fy in range(fh):
-		var is_slab := (fy % 4 == 0)
-		var is_mech := (fy >= 88 and fy <= 92)
-		for fx in range(fw):
-			var is_mullion := (fx % 4 == 0)
-			if is_mech:
-				fimg.set_pixel(fx, fy, Color(0.18, 0.22, 0.26))
-			elif is_slab or is_mullion:
-				fimg.set_pixel(fx, fy, Color(0.30, 0.37, 0.42))
-			else:
-				var cell_hash := ((fx / 4) * 31 + (fy / 4) * 17) % 19
-				var lit := (cell_hash == 0 or cell_hash == 7)
-				if lit:
-					fimg.set_pixel(fx, fy, Color(0.76, 0.72, 0.56))
-				else:
-					var grad := float(fy) / float(fh)
-					fimg.set_pixel(fx, fy, Color(0.42 + grad * 0.08, 0.52 + grad * 0.06, 0.56 + grad * 0.04))
-	var ftex := ImageTexture.create_from_image(fimg)
-	var mbs_facade := StandardMaterial3D.new()
-	mbs_facade.albedo_texture = ftex
-	mbs_facade.metallic = 0.58
-	mbs_facade.roughness = 0.22
-	mbs_facade.uv1_scale = Vector3(1.0, 1.0, 1.0)
-	mbs_facade.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var mbs_facade := MarinaLandmarks.facade()
 
 	# The Shoppes waterfront podium with scalloped wave canopies & white cable-stay masts
 	_box(root, Vector3(19.5, 1.45, 3.8), Vector3(mbs.x - 0.5, 0.35, mbs.z + 4.4), mbs_glass)
@@ -825,34 +797,7 @@ static func _build_town(root: Node3D, grid: AStarGrid2D, portals: Array, npcs: A
 	var tower_h := 9.35
 	for ti in [-1, 0, 1]:
 		var tx: float = mbs.x + float(ti) * 4.65
-		var tst := SurfaceTool.new()
-		tst.begin(Mesh.PRIMITIVE_TRIANGLES)
-		# Bottom rect vs top rect: left edge flares outward (-0.52), right edge nearly vertical (+0.08)
-		var b_l := -1.28; var b_r := 1.28
-		var t_l := -1.80; var t_r := 1.36
-		var b_z := 1.05;  var t_z := 0.82
-		var vb := [
-			Vector3(b_l, 0.0, b_z), Vector3(b_r, 0.0, b_z),
-			Vector3(b_r, 0.0, -b_z), Vector3(b_l, 0.0, -b_z),
-		]
-		var vt := [
-			Vector3(t_l, tower_h, t_z), Vector3(t_r, tower_h, t_z),
-			Vector3(t_r, tower_h, -t_z), Vector3(t_l, tower_h, -t_z),
-		]
-		for k in range(4):
-			var kn := (k + 1) % 4
-			tst.set_uv(Vector2(0, 1)); tst.add_vertex(vb[k])
-			tst.set_uv(Vector2(1, 1)); tst.add_vertex(vb[kn])
-			tst.set_uv(Vector2(1, 0)); tst.add_vertex(vt[kn])
-			tst.set_uv(Vector2(0, 1)); tst.add_vertex(vb[k])
-			tst.set_uv(Vector2(1, 0)); tst.add_vertex(vt[kn])
-			tst.set_uv(Vector2(0, 0)); tst.add_vertex(vt[k])
-		tst.generate_normals()
-		var tmi := MeshInstance3D.new()
-		tmi.mesh = tst.commit()
-		tmi.position = Vector3(tx, 0.0, mbs.z)
-		tmi.material_override = mbs_facade
-		root.add_child(tmi)
+		MarinaLandmarks.tower(root, Vector3(tx, 0.0, mbs.z), tower_h, mbs_facade, dark_steel)
 		# Signature sloping rear leg peeking out on the lower-left side of each tower
 		var rear_leg := _box(root, Vector3(0.55, 5.4, 0.72), Vector3(tx - 1.52, 2.5, mbs.z - 0.55), dark_steel)
 		rear_leg.rotation_degrees.z = -12.0
@@ -865,9 +810,12 @@ static func _build_town(root: Node3D, grid: AStarGrid2D, portals: Array, npcs: A
 	skypark_under.metallic = 0.62
 	skypark_under.roughness = 0.28
 	skypark_under.cull_mode = BaseMaterial3D.CULL_DISABLED
+	SurfaceDetail.apply_finish(skypark_under, true)
 
 	var hull_st := SurfaceTool.new()
 	hull_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var trim_st := SurfaceTool.new()
+	trim_st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var segs := 36
 	var x_bow := -10.85    # Sleek rounded cantilevered north overhang past Tower 1
 	var x_stern := 7.15    # Rounded thicker south stern just past Tower 3
@@ -907,18 +855,36 @@ static func _build_town(root: Node3D, grid: AStarGrid2D, portals: Array, npcs: A
 		var r1: Array = rings[i + 1]
 		for k in range(8):
 			var kn := (k + 1) % 8
-			hull_st.add_vertex(r0[k]); hull_st.add_vertex(r1[k]); hull_st.add_vertex(r1[kn])
-			hull_st.add_vertex(r0[k]); hull_st.add_vertex(r1[kn]); hull_st.add_vertex(r0[kn])
+			var a := Vector2(float(i) / segs, k / 8.0)
+			var b := Vector2(float(i + 1) / segs, (k + 1) / 8.0)
+			for corner in [0, 1, 2, 0, 2, 3]:
+				var coords := [a, Vector2(b.x, a.y), b, Vector2(a.x, b.y)]
+				var points := [r0[k], r1[k], r1[kn], r0[kn]]
+				hull_st.set_uv(coords[corner])
+				hull_st.add_vertex(points[corner])
+		for side in [0, 1]:
+			for point in [r0[side], r1[side], r1[side] + Vector3.UP * 0.17,
+					r0[side], r1[side] + Vector3.UP * 0.17, r0[side] + Vector3.UP * 0.17]:
+				trim_st.add_vertex(point)
 	hull_st.generate_normals()
+	hull_st.generate_tangents()
 	var hull_mi := MeshInstance3D.new()
 	hull_mi.mesh = hull_st.commit()
 	hull_mi.position = Vector3(mbs.x, 0.0, mbs.z)
 	hull_mi.material_override = skypark_under
 	root.add_child(hull_mi)
 
-	# Crisp white upper rim band + subtle glass balustrade along the SkyPark deck edge
-	_box(root, Vector3(17.2, 0.16, 0.14), Vector3(mbs.x - 1.85, deck_y + 0.08, mbs.z + 1.66), white_marble)
-	_box(root, Vector3(9.4, 0.12, 0.35), Vector3(mbs.x - 0.4, deck_y + 0.12, mbs.z + 1.38), cyan_glow)
+	trim_st.generate_normals()
+	var trim := MeshInstance3D.new()
+	trim.mesh = trim_st.commit()
+	trim.position = hull_mi.position
+	var trim_material := StandardMaterial3D.new()
+	trim_material.albedo_color = Color("#b5d4db")
+	trim_material.metallic = 0.42
+	trim_material.roughness = 0.26
+	trim_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	trim.material_override = trim_material
+	root.add_child(trim)
 
 	# Signature rooftop details from real MBS photos:
 	# 1. Two iconic white rectangular penthouse / elevator-core boxes above Tower 1 (left) & Tower 3 (right)
@@ -935,24 +901,7 @@ static func _build_town(root: Node3D, grid: AStarGrid2D, portals: Array, npcs: A
 		_cyl(root, 0.05, 0.07, ph, Vector3(mbs.x + rpx, deck_y + ph * 0.5 + 0.1, mbs.z), dark_steel)
 		_sphere(root, 0.36, 0.44, Vector3(mbs.x + rpx, deck_y + ph + 0.22, mbs.z), roof_frond)
 
-	# === 3. FLOATING GLASS DOME PAVILION on the water in front of MBS ===
-	var dome_pos := Vector3(3.8, -0.35, -24.5)
-	var dome_mat := StandardMaterial3D.new()
-	dome_mat.albedo_color = Color(0.92, 0.96, 1.0)
-	dome_mat.metallic = 0.35
-	dome_mat.roughness = 0.12
-	dome_mat.emission_enabled = true
-	dome_mat.emission = Color(0.95, 0.92, 0.84)
-	dome_mat.emission_energy_multiplier = 1.15
-	_sphere(root, 1.95, 3.2, dome_pos + Vector3(0, 0.85, 0), dome_mat)
-	var ring := MeshInstance3D.new()
-	var rgm := TorusMesh.new()
-	rgm.inner_radius = 1.95
-	rgm.outer_radius = 2.15
-	ring.mesh = rgm
-	ring.position = dome_pos + Vector3(0, 0.05, 0)
-	ring.material_override = warm_glow
-	root.add_child(ring)
+	MarinaLandmarks.gardens(root)
 
 	# === 4. ARTSCIENCE MUSEUM: 10-petal white lotus ===
 	var lotus := Vector3(-2.8, -0.35, -28.0)
@@ -1010,31 +959,8 @@ static func _build_town(root: Node3D, grid: AStarGrid2D, portals: Array, npcs: A
 			spike.look_at_from_position(spos, spos + spike_dir, Vector3.UP if absf(spike_dir.y) < 0.95 else Vector3.FORWARD)
 			spike.rotate_object_local(Vector3.RIGHT, -PI / 2.0)
 
-	# === 7. SINGAPORE FLYER: giant observation wheel ===
-	var fl := Vector3(-14.0, 8.2, -44.0)
-	var rim := MeshInstance3D.new()
-	var rim_m := TorusMesh.new()
-	rim_m.inner_radius = 5.5
-	rim_m.outer_radius = 5.8
-	rim.mesh = rim_m
-	rim.position = fl
-	rim.rotation_degrees = Vector3(90, 0, 0)
-	rim.material_override = cyan_glow
-	root.add_child(rim)
-	for si in range(12):
-		var spoke := _cyl(root, 0.05, 0.05, 11.2, fl, steel_mat)
-		spoke.rotation_degrees = Vector3(0, 0, float(si) * 15.0)
-	for ci in range(24):
-		var ca := float(ci) * TAU / 24.0
-		_sphere(root, 0.28, 0.5, fl + Vector3(cos(ca) * 5.95, sin(ca) * 5.95, 0), warm_glow)
-	for aleg in [-1.0, 1.0]:
-		var lg := _cyl(root, 0.16, 0.26, 9.2, fl + Vector3(aleg * 1.7, -4.3, 0), dark_steel)
-		lg.rotation_degrees = Vector3(0, 0, aleg * 22.0)
+	MarinaLandmarks.wheel(root, Vector3(-14.0, 8.2, -44.0))
 
-	# === 8. GARDENS BY THE BAY SUPERTREES + OCBC skyway (east, behind MBS) ===
-	for st in [Vector3(19.5, -0.4, -33.0), Vector3(24.0, -0.4, -36.5), Vector3(22.0, -0.4, -28.5), Vector3(27.0, -0.4, -31.0)]:
-		_cyl(root, 0.42, 0.85, 8.2, st + Vector3(0, 4.1, 0), dark_steel)
-		_cyl(root, 2.85, 0.45, 1.65, st + Vector3(0, 8.35, 0), magenta_glow)
 	var skyway := _box(root, Vector3(5.6, 0.2, 0.45), Vector3(21.8, 5.2, -34.7), warm_glow)
 	skyway.rotation_degrees.y = -38.0
 
@@ -1495,7 +1421,7 @@ static func _build_manila(root: Node3D, grid: AStarGrid2D, portals: Array, npcs:
 	# Portal back to Singapore (Marina Bay)
 	var p_sg := WarpPortal.new()
 	p_sg.position = Vector3(0, 0, 21.5)
-	p_sg.setup("town", Vector3(14.0, 0, 1.5), "Marina Bay — Singapore", Color(0.35, 0.88, 1.0))
+	p_sg.setup("town", Vector3(14.0, 0, 1.5), "Marina Bay — Singapore", Color(0.35, 0.88, 1.0), true)
 	root.add_child(p_sg)
 	portals.append(p_sg)
 

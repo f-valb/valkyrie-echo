@@ -78,6 +78,7 @@ func _ready() -> void:
 	_build_minimap_panel()
 	_build_quest_tracker()
 	_build_hotbar()
+	_build_movement_controls()
 	_build_chat_log()
 	_build_windows()
 
@@ -164,6 +165,13 @@ func _toggle_win(w: PanelContainer) -> void:
 		_refresh_all()
 
 
+func _release_focus_after_click(button: BaseButton) -> void:
+	button.gui_input.connect(func(event: InputEvent):
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed:
+			button.release_focus.call_deferred()
+	)
+
+
 func _build_status_panel() -> void:
 	var p := PanelContainer.new()
 	p.position = Vector2(14, 14)
@@ -215,6 +223,7 @@ func _build_status_panel() -> void:
 	btn_row.add_theme_constant_override("separation", 4)
 	for pair in [["Stats", "stats"], ["Equip", "equip"], ["Items", "inv"], ["Skills", "skills"], ["Pets", "pets"], ["Journal", "journal"], ["Cheats", "cheats"]]:
 		var b := Button.new()
+		_release_focus_after_click(b)
 		b.text = pair[0]
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.pressed.connect(func():
@@ -231,6 +240,7 @@ func _build_status_panel() -> void:
 	vb.add_child(btn_row)
 
 	var tame_btn := Button.new()
+	_release_focus_after_click(tame_btn)
 	tame_btn.text = "Tame Nearby Monster (Press T)"
 	tame_btn.add_theme_color_override("font_color", Color(1.0, 0.82, 0.96))
 	tame_btn.pressed.connect(func():
@@ -416,6 +426,7 @@ func _build_hotbar() -> void:
 
 	for i in range(6):
 		var b := Button.new()
+		_release_focus_after_click(b)
 		b.custom_minimum_size = Vector2(64, 64)
 		b.add_theme_constant_override("icon_max_width", 32)
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -428,6 +439,39 @@ func _build_hotbar() -> void:
 		)
 		hb.add_child(b)
 		hotbar_btns.append(b)
+
+
+func _build_movement_controls() -> void:
+	var panel := PanelContainer.new()
+	panel.theme = _hud_theme
+	panel.anchor_left = 0.5
+	panel.anchor_right = 0.5
+	panel.anchor_top = 1.0
+	panel.anchor_bottom = 1.0
+	panel.offset_left = -224
+	panel.offset_right = 224
+	panel.offset_top = -145
+	panel.offset_bottom = -100
+	panel.add_theme_stylebox_override("panel", _make_panel_style())
+	add_child(panel)
+
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 14)
+	panel.add_child(row)
+
+	var hint := Label.new()
+	hint.text = "WASD / Click: Move    Space / Shift: Roll"
+	hint.add_theme_font_size_override("font_size", 13)
+	row.add_child(hint)
+
+	var shake := CheckButton.new()
+	_release_focus_after_click(shake)
+	shake.text = "Camera shake"
+	shake.add_theme_font_size_override("font_size", 13)
+	shake.set_pressed_no_signal(GameState.camera_shake_enabled)
+	shake.toggled.connect(GameState.set_camera_shake_enabled)
+	row.add_child(shake)
 
 
 func _build_chat_log() -> void:
@@ -461,6 +505,7 @@ func _build_chat_log() -> void:
 	cheat_input.add_theme_font_size_override("font_size", 12)
 	cheat_input.text_submitted.connect(_on_cheat_submitted)
 	var run_btn := Button.new()
+	_release_focus_after_click(run_btn)
 	run_btn.text = "Run"
 	run_btn.add_theme_font_size_override("font_size", 12)
 	run_btn.pressed.connect(func(): _on_cheat_submitted(cheat_input.text))

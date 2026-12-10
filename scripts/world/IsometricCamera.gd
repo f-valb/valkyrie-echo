@@ -1,6 +1,8 @@
 class_name IsometricCamera
 extends Node3D
 
+const CameraClarity = preload("res://scripts/world/CameraClarity.gd")
+
 var target: Node3D
 var camera: Camera3D
 var yaw_deg: float = 0.0
@@ -11,6 +13,7 @@ var max_dist: float = 24.0
 var dragging: bool = false
 var shake_amount: float = 0.0
 var _cam_attrs: CameraAttributesPractical
+var _clarity := CameraClarity.new()
 
 
 func _ready() -> void:
@@ -30,7 +33,12 @@ func _ready() -> void:
 
 
 func add_shake(amount: float) -> void:
-	shake_amount = minf(1.2, shake_amount + amount)
+	if GameState.camera_shake_enabled:
+		shake_amount = minf(1.2, shake_amount + amount)
+
+
+func set_occlusion_world(world: Node3D) -> void:
+	_clarity.set_world(world)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -64,7 +72,9 @@ func _process(delta: float) -> void:
 		cos(rad_yaw) * cos(rad_pitch) * distance
 	)
 	var shake_vec := Vector3.ZERO
-	if shake_amount > 0.0:
+	if not GameState.camera_shake_enabled:
+		shake_amount = 0.0
+	elif shake_amount > 0.0:
 		shake_vec = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * shake_amount * 0.25
 		shake_amount = maxf(0.0, shake_amount - delta * 3.8)
 
@@ -72,3 +82,5 @@ func _process(delta: float) -> void:
 	camera.look_at(global_position, Vector3.UP)
 	if _cam_attrs != null:
 		_cam_attrs.dof_blur_far_distance = distance + 18.0
+	if is_instance_valid(target):
+		_clarity.update(camera, target, delta)

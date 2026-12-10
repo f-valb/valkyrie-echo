@@ -86,11 +86,25 @@ func set_outfit_color(col: Color, label: String = "Custom") -> void:
 var god_mode: bool = false
 var custom_cheats: Dictionary = {}
 const CUSTOM_CHEATS_PATH := "user://custom_cheats.json"
+const SETTINGS_PATH := "user://settings.cfg"
+var camera_shake_enabled := true
 
 
 func _ready() -> void:
+	var settings := ConfigFile.new()
+	if settings.load(SETTINGS_PATH) == OK:
+		camera_shake_enabled = bool(settings.get_value("accessibility", "camera_shake", true))
 	_load_custom_cheats()
 	reset_new_game()
+
+
+func set_camera_shake_enabled(enabled: bool) -> void:
+	camera_shake_enabled = enabled
+	var settings := ConfigFile.new()
+	settings.load(SETTINGS_PATH)
+	settings.set_value("accessibility", "camera_shake", enabled)
+	if settings.save(SETTINGS_PATH) != OK:
+		push_warning("Could not save camera shake setting.")
 
 
 func reset_new_game() -> void:
