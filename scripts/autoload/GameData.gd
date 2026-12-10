@@ -329,6 +329,16 @@ const MONSTERS := {
 		"sprite": "res://assets/sprites/monsters/spore.png", "normal": "res://assets/sprites/monsters/spore_normal.png",
 		"scale": 1.28, "drops": [["red_potion", 0.4], ["blue_potion", 0.35]]
 	},
+	"mireglass": {
+		"name": "Mireglass", "lv": 14, "hp": 270, "atk": 30, "def": 9, "mdef": 14, "flee": 20,
+		"element": "Water", "size": "Small", "race": "Plant", "ai": "passive", "speed": 2.5,
+		"base_exp": 120, "job_exp": 90, "zeny": [45, 70], "drops": [],
+	},
+	"amberward": {
+		"name": "Amberward", "lv": 17, "hp": 410, "atk": 38, "def": 14, "mdef": 12, "flee": 26,
+		"element": "Earth", "size": "Medium", "race": "Formless", "ai": "passive", "speed": 3.0,
+		"base_exp": 170, "job_exp": 120, "zeny": [60, 95], "drops": [],
+	},
 	"skeleton": {
 		"name": "Crypt Skeleton", "lv": 26, "hp": 840, "atk": 68, "def": 22, "mdef": 15, "flee": 46,
 		"element": "Undead", "size": "Medium", "race": "Undead", "ai": "aggressive", "speed": 3.8,
@@ -435,6 +445,8 @@ const ZONES := {
 	"manila":  {"name": "Intramuros — Manila Plaza", "bgm": "bgm_town", "subtitle": "Philippine Heritage (Lv 15–32)", "safe": false},
 	"meadow":  {"name": "Aurelia Plains", "bgm": "bgm_meadow", "subtitle": "South Frontier (Lv 1–12)", "safe": false},
 	"woods":   {"name": "Elderglen Forest", "bgm": "bgm_woods", "subtitle": "Ancient Canopy (Lv 12–28)", "safe": false},
+	"rootglass_gallery": {"name": "Rootglass Gallery", "bgm": "bgm_crypt", "subtitle": "Rootglass Hollow · Room 1", "safe": false},
+	"rootglass_vault": {"name": "Amber Vault", "bgm": "bgm_crypt", "subtitle": "Rootglass Hollow · Room 2", "safe": false},
 	"desert":  {"name": "Sunscorch Wastes", "bgm": "bgm_meadow", "subtitle": "Golden Dunes (Lv 20–36)", "safe": false},
 	"crypt":   {"name": "Ashen Catacombs", "bgm": "bgm_crypt", "subtitle": "Boss Sanctum (Lv 26–50)", "safe": false},
 	"glacier": {"name": "Frostpeak Glaciers", "bgm": "bgm_woods", "subtitle": "Frozen Highlands (Lv 32–55)", "safe": false},

@@ -32,6 +32,7 @@ var freeze_timer: float = 0.0
 var stun_timer: float = 0.0
 var provoke_timer: float = 0.0
 var respawn_timer: float = 0.0
+var allow_respawn := true
 
 
 func setup(p_id: String, spawn_pos: Vector3) -> void:
@@ -73,6 +74,10 @@ func _setup_monster_3d_model(p_id: String) -> void:
 			sprite.setup_slime(Color(1.0, 0.56, 0.72), 1.05)
 		"drops":
 			sprite.setup_slime(Color(1.0, 0.72, 0.30), 1.0)
+		"mireglass":
+			sprite.setup_slime(Color("#50c7b6"), 1.25)
+		"amberward":
+			sprite.setup_slime(Color("#eaa34c"), 1.65)
 		"lunatic":
 			sprite.setup_glb("res://assets/models3d/monsters/Fox.glb", 0.55, "melee", Color(0.95, 0.96, 1.0))
 		"hornet":
@@ -256,9 +261,10 @@ func _process(delta: float) -> void:
 			_death_linger -= delta
 			if _death_linger <= 0.0:
 				visible = false
-		respawn_timer -= delta
-		if respawn_timer <= 0.0:
-			_respawn()
+		if allow_respawn:
+			respawn_timer -= delta
+			if respawn_timer <= 0.0:
+				_respawn()
 		return
 
 	if provoke_timer > 0.0:

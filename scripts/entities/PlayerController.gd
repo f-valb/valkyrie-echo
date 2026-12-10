@@ -2,6 +2,7 @@ class_name PlayerController
 extends Node3D
 
 signal npc_interacted(npc: NPCEntity)
+signal fainted
 
 var sprite: RiggedCharacter3D
 var grid: AStarGrid2D
@@ -170,6 +171,9 @@ func try_tame_monster(preferred_item: String = "") -> void:
 					mob = m
 	if mob == null:
 		GameState.emit_signal("log_message", "Move closer to a wild monster (within 9m) and press T to tame it!", Color(1.0, 0.80, 0.48))
+		return
+	if not mob.allow_respawn:
+		GameState.log_message.emit("The Hollow's guards cannot be tamed.", Color(1.0, 0.62, 0.45))
 		return
 	if mob.data.get("is_mvp", false):
 		GameState.emit_signal("log_message", "%s is a World Boss and cannot be tamed!" % str(mob.data.get("name", "Boss")), Color(1.0, 0.45, 0.45))
@@ -476,8 +480,7 @@ func receive_damage(raw_atk: int, _attacker: Node3D) -> void:
 	if GameState.hp <= 0:
 		GameState.hp = GameState.get_max_hp()
 		GameState.sp = GameState.get_max_sp()
-		GameState.emit_signal("log_message", "You fainted! Returned safely to Marina Bay — Singapore.", Color(1.0, 0.48, 0.48))
-		GameState.emit_signal("zone_change_requested", GameState.save_zone, Vector3(0, 0, 7.5))
+		fainted.emit()
 
 
 func _process(delta: float) -> void:
@@ -593,7 +596,7 @@ func _process(delta: float) -> void:
 
 	# Warp Portal proximity trigger
 	for p in get_tree().get_nodes_in_group("portals"):
-		if p is WarpPortal and p.cooldown <= 0.0 and global_position.distance_to(p.global_position) < 2.1:
+		if p is WarpPortal and not p.is_queued_for_deletion() and p.cooldown <= 0.0 and global_position.distance_to(p.global_position) < 2.1:
 			p.cooldown = 2.0
 			AudioManager.play_sfx("sfx_warp")
 			GameState.emit_signal("zone_change_requested", p.dest_zone, p.dest_spawn)
