@@ -40,6 +40,9 @@ func save_game() -> bool:
 	file.close()
 	if not written or result != OK:
 		return _save_failed(result if result != OK else ERR_FILE_CANT_WRITE)
+	if _read_save_file(TEMP_PATH).is_empty():
+		DirAccess.remove_absolute(TEMP_PATH)
+		return _save_failed(ERR_FILE_CORRUPT)
 	result = DirAccess.rename_absolute(TEMP_PATH, SAVE_PATH)
 	if result != OK:
 		return _save_failed(result)
@@ -53,7 +56,11 @@ func _save_failed(error: Error) -> bool:
 
 
 func read_save() -> Dictionary:
-	var file := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	return _read_save_file(SAVE_PATH)
+
+
+func _read_save_file(path: String) -> Dictionary:
+	var file := FileAccess.open(path, FileAccess.READ)
 	if file == null:
 		return {}
 	var json := JSON.new()

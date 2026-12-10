@@ -48,6 +48,11 @@ func _ready() -> void:
 		_check(GameState.make_save_data() == expected, "loading restores GameState without starter rewards")
 		_check(GameState.add_tamed_pet("poring")["uid"] == int(pet["uid"]) + 1, "pet UIDs survive loading")
 
+	GameState.job_id = "invalid_job"
+	_check(not SaveManager.save_game(), "invalid snapshots are rejected before replacing the save")
+	_check(SaveManager.read_save() == expected, "the previous save survives a rejected write")
+	_check(not FileAccess.file_exists(SaveManager.TEMP_PATH), "rejected temporary saves are deleted")
+
 	_write_fixture("{ not JSON")
 	_check(SaveManager.read_save().is_empty(), "malformed JSON is unavailable")
 	_write_fixture(JSON.stringify({"version": SaveManager.SAVE_VERSION + 1, "character": expected}))
