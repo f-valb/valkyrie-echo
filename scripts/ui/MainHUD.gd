@@ -1,7 +1,12 @@
 class_name MainHUD
 extends CanvasLayer
 
+const INK := Color("#101926")
+const PAPER := Color("#e6e6e4")
+const GOLD := Color("#d7ba81")
+
 var player: PlayerController
+var _hud_theme: Theme
 
 # HUD elements
 var lbl_char: Label
@@ -35,29 +40,31 @@ var cheats_vbox: VBoxContainer
 var pets_vbox: VBoxContainer
 
 
-func _make_panel_style(bg: Color = Color(0.08, 0.10, 0.16, 0.90), border: Color = Color(0.78, 0.66, 0.40, 0.95)) -> StyleBoxFlat:
+func _make_panel_style(bg: Color = Color("#101926f2"), border: Color = Color("#536274")) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
 	sb.border_color = border
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(8)
-	sb.content_margin_left = 10
-	sb.content_margin_right = 10
-	sb.content_margin_top = 8
-	sb.content_margin_bottom = 8
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(6)
+	sb.content_margin_left = 12
+	sb.content_margin_right = 12
+	sb.content_margin_top = 9
+	sb.content_margin_bottom = 9
 	sb.shadow_color = Color(0, 0, 0, 0.45)
 	sb.shadow_size = 6
+	sb.shadow_offset = Vector2(0, 2)
 	return sb
 
 
 func _make_bar_style(col: Color) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = col
-	sb.set_corner_radius_all(4)
+	sb.set_corner_radius_all(3)
 	return sb
 
 
 func _ready() -> void:
+	_hud_theme = _make_hud_theme()
 	_build_status_panel()
 	_build_minimap_panel()
 	_build_hotbar()
@@ -70,6 +77,43 @@ func _ready() -> void:
 	GameState.outfit_changed.connect(_refresh_all)
 	GameState.log_message.connect(_append_log)
 	_refresh_all()
+
+
+func _make_hud_theme() -> Theme:
+	var result := Theme.new()
+	result.default_font_size = 13
+	result.set_color("font_color", "Label", PAPER)
+	var states := {
+		"normal": [Color("#1c2938"), Color("#37465a")],
+		"hover": [Color("#293a4b"), GOLD],
+		"pressed": [Color("#30394a"), GOLD],
+		"disabled": [INK, Color("#263141")],
+	}
+	for state in states:
+		var style := _make_panel_style(states[state][0], states[state][1])
+		style.set_corner_radius_all(4)
+		style.shadow_size = 0
+		style.content_margin_left = 7
+		style.content_margin_right = 7
+		style.content_margin_top = 4
+		style.content_margin_bottom = 4
+		result.set_stylebox(state, "Button", style)
+	var focus := _make_panel_style(Color.TRANSPARENT, GOLD)
+	focus.shadow_size = 0
+	focus.set_corner_radius_all(4)
+	result.set_stylebox("focus", "Button", focus)
+	result.set_stylebox("focus", "LineEdit", focus)
+	var field := _make_panel_style(Color("#0b1420"), Color("#37465a"))
+	field.shadow_size = 0
+	result.set_stylebox("normal", "LineEdit", field)
+	result.set_color("font_color", "Button", PAPER)
+	result.set_color("font_hover_color", "Button", Color.WHITE)
+	result.set_color("font_pressed_color", "Button", GOLD)
+	result.set_color("font_color", "LineEdit", PAPER)
+	result.set_color("font_placeholder_color", "LineEdit", Color("#a3afbf"))
+	result.set_stylebox("background", "ProgressBar", _make_bar_style(Color("#263344")))
+	result.set_color("font_color", "ProgressBar", Color.WHITE)
+	return result
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -111,6 +155,7 @@ func _build_status_panel() -> void:
 	var p := PanelContainer.new()
 	p.position = Vector2(14, 14)
 	p.custom_minimum_size = Vector2(288, 152)
+	p.theme = _hud_theme
 	p.add_theme_stylebox_override("panel", _make_panel_style())
 	add_child(p)
 
@@ -119,29 +164,29 @@ func _build_status_panel() -> void:
 	p.add_child(vb)
 
 	lbl_char = Label.new()
-	lbl_char.add_theme_color_override("font_color", Color(1.0, 0.94, 0.72))
+	lbl_char.add_theme_color_override("font_color", GOLD)
 	lbl_char.add_theme_font_size_override("font_size", 15)
 	vb.add_child(lbl_char)
 
 	bar_hp = ProgressBar.new()
 	bar_hp.custom_minimum_size = Vector2(260, 18)
-	bar_hp.add_theme_stylebox_override("fill", _make_bar_style(Color(0.22, 0.78, 0.36)))
+	bar_hp.add_theme_stylebox_override("fill", _make_bar_style(Color("#34765f")))
 	vb.add_child(bar_hp)
 
 	bar_sp = ProgressBar.new()
 	bar_sp.custom_minimum_size = Vector2(260, 16)
-	bar_sp.add_theme_stylebox_override("fill", _make_bar_style(Color(0.24, 0.56, 0.96)))
+	bar_sp.add_theme_stylebox_override("fill", _make_bar_style(Color("#386b9e")))
 	vb.add_child(bar_sp)
 
 	var exp_row := HBoxContainer.new()
 	bar_bexp = ProgressBar.new()
 	bar_bexp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bar_bexp.custom_minimum_size = Vector2(0, 12)
+	bar_bexp.custom_minimum_size = Vector2(0, 5)
 	bar_bexp.show_percentage = false
 	bar_bexp.add_theme_stylebox_override("fill", _make_bar_style(Color(0.95, 0.78, 0.24)))
 	bar_jexp = ProgressBar.new()
 	bar_jexp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bar_jexp.custom_minimum_size = Vector2(0, 12)
+	bar_jexp.custom_minimum_size = Vector2(0, 5)
 	bar_jexp.show_percentage = false
 	bar_jexp.add_theme_stylebox_override("fill", _make_bar_style(Color(0.42, 0.85, 1.0)))
 	exp_row.add_child(bar_bexp)
@@ -183,6 +228,7 @@ func _build_status_panel() -> void:
 
 func _build_minimap_panel() -> void:
 	var p := PanelContainer.new()
+	p.theme = _hud_theme
 	p.anchor_left = 1.0
 	p.anchor_right = 1.0
 	p.offset_left = -196
@@ -197,7 +243,7 @@ func _build_minimap_panel() -> void:
 
 	lbl_zone = Label.new()
 	lbl_zone.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl_zone.add_theme_color_override("font_color", Color(0.95, 0.92, 0.72))
+	lbl_zone.add_theme_color_override("font_color", GOLD)
 	lbl_zone.add_theme_font_size_override("font_size", 13)
 	vb.add_child(lbl_zone)
 
@@ -209,8 +255,13 @@ func _build_minimap_panel() -> void:
 
 func _draw_minimap() -> void:
 	var sz := minimap_ctrl.size
-	minimap_ctrl.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.05, 0.08, 0.12, 0.9))
-	minimap_ctrl.draw_rect(Rect2(Vector2.ZERO, sz), Color(0.6, 0.52, 0.34, 0.7), false, 1.5)
+	minimap_ctrl.draw_rect(Rect2(Vector2.ZERO, sz), Color("#0d1825"))
+	for i in range(1, 6):
+		var t := float(i) / 6.0
+		var grid_color := Color("#283848")
+		minimap_ctrl.draw_line(Vector2(sz.x * t, 0), Vector2(sz.x * t, sz.y), grid_color)
+		minimap_ctrl.draw_line(Vector2(0, sz.y * t), Vector2(sz.x, sz.y * t), grid_color)
+	minimap_ctrl.draw_rect(Rect2(Vector2.ZERO, sz), Color("#4b5d70"), false, 1.0)
 
 	var to_map := func(pos: Vector3) -> Vector2:
 		var u := (pos.x + 28.0) / 56.0
@@ -226,7 +277,9 @@ func _draw_minimap() -> void:
 			var is_mvp: bool = m.data.get("is_mvp", false)
 			minimap_ctrl.draw_circle(to_map.call(m.global_position), 5.0 if is_mvp else 2.8, Color(1.0, 0.32, 0.92) if is_mvp else Color(1.0, 0.36, 0.32))
 	if player != null:
-		minimap_ctrl.draw_circle(to_map.call(player.global_position), 4.2, Color(1.0, 0.96, 0.42))
+		var center: Vector2 = to_map.call(player.global_position)
+		minimap_ctrl.draw_circle(center, 7.0, GOLD, false, 1.0, true)
+		minimap_ctrl.draw_circle(center, 3.5, Color("#fff0bb"), true, -1.0, true)
 
 
 func _process(_delta: float) -> void:
@@ -236,13 +289,14 @@ func _process(_delta: float) -> void:
 
 func _build_hotbar() -> void:
 	var p := PanelContainer.new()
+	p.theme = _hud_theme
 	p.anchor_left = 0.5
 	p.anchor_right = 0.5
 	p.anchor_top = 1.0
 	p.anchor_bottom = 1.0
 	p.offset_left = -224
 	p.offset_right = 224
-	p.offset_top = -94
+	p.offset_top = -98
 	p.offset_bottom = -10
 	p.add_theme_stylebox_override("panel", _make_panel_style())
 	add_child(p)
@@ -253,7 +307,8 @@ func _build_hotbar() -> void:
 
 	for i in range(6):
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(64, 66)
+		b.custom_minimum_size = Vector2(64, 64)
+		b.add_theme_constant_override("icon_max_width", 32)
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 		b.add_theme_font_size_override("font_size", 11)
@@ -268,13 +323,14 @@ func _build_hotbar() -> void:
 
 func _build_chat_log() -> void:
 	var p := PanelContainer.new()
+	p.theme = _hud_theme
 	p.anchor_top = 1.0
 	p.anchor_bottom = 1.0
 	p.offset_left = 14
 	p.offset_right = 392
-	p.offset_top = -182
+	p.offset_top = -158
 	p.offset_bottom = -14
-	p.add_theme_stylebox_override("panel", _make_panel_style(Color(0.05, 0.07, 0.11, 0.82), Color(0.45, 0.42, 0.34, 0.78)))
+	p.add_theme_stylebox_override("panel", _make_panel_style(Color("#101926e8")))
 	add_child(p)
 
 	var vb := VBoxContainer.new()
@@ -291,7 +347,7 @@ func _build_chat_log() -> void:
 	var cmd_row := HBoxContainer.new()
 	cmd_row.add_theme_constant_override("separation", 4)
 	cheat_input = LineEdit.new()
-	cheat_input.placeholder_text = "Cheat code (e.g. @maxlevel, @allskills, @help) — Enter"
+	cheat_input.placeholder_text = "Command  ·  @help"
 	cheat_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cheat_input.add_theme_font_size_override("font_size", 12)
 	cheat_input.text_submitted.connect(_on_cheat_submitted)
@@ -324,6 +380,7 @@ func _append_log(msg: String, col: Color) -> void:
 
 func _make_window(title: String, pos: Vector2, min_sz: Vector2) -> Dictionary:
 	var w := PanelContainer.new()
+	w.theme = _hud_theme
 	w.position = pos
 	w.custom_minimum_size = min_sz
 	w.visible = false
@@ -338,7 +395,7 @@ func _make_window(title: String, pos: Vector2, min_sz: Vector2) -> Dictionary:
 	var t := Label.new()
 	t.text = title
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	t.add_theme_color_override("font_color", Color(1.0, 0.88, 0.48))
+	t.add_theme_color_override("font_color", GOLD)
 	t.add_theme_font_size_override("font_size", 15)
 	var xbtn := Button.new()
 	xbtn.text = "✕"
@@ -419,14 +476,17 @@ func _refresh_all() -> void:
 		if id == "":
 			b.text = "[%d]" % (i + 1)
 			b.icon = null
+			b.tooltip_text = ""
 		elif GameData.SKILLS.has(id):
 			var sk: Dictionary = GameData.SKILLS[id]
 			b.text = "%d: %s" % [i + 1, str(sk["name"]).left(6)]
 			b.icon = load(str(sk["icon"]))
+			b.tooltip_text = str(sk["name"])
 		elif GameData.ITEMS.has(id):
 			var it: Dictionary = GameData.ITEMS[id]
 			b.text = "%d: x%d" % [i + 1, GameState.count_item(id)]
 			b.icon = load(str(it["icon"]))
+			b.tooltip_text = str(it["name"])
 
 	if win_stats.visible:
 		_refresh_stats()
