@@ -1,6 +1,8 @@
 extends Node3D
 
 const PetEntityScript = preload("res://scripts/entities/PetEntity.gd")
+const WorldAtlas = preload("res://scripts/ui/WorldAtlas.gd")
+const LandmarkSite = preload("res://scripts/world/LandmarkSite.gd")
 
 var world_root: Node3D
 var entities_root: Node3D
@@ -123,6 +125,7 @@ func _start_game(args: PackedStringArray = []) -> void:
 	hud = MainHUD.new()
 	hud.player = player
 	add_child(hud)
+	add_child(WorldAtlas.new())
 
 	player.npc_interacted.connect(_on_npc_interacted)
 	GameState.zone_change_requested.connect(_load_zone)
@@ -165,6 +168,8 @@ func _load_zone(zone_id: String, spawn_pos: Vector3) -> void:
 	hud.close_npc_dialog()
 	GameState.current_zone = zone_id
 	GameState.zone_spawn = spawn_pos
+	if GameData.ZONES.has(zone_id):
+		GameState.visited_zones[zone_id] = true
 
 	# Clear old dynamic entities, keeping the player and their companion.
 	for c in entities_root.get_children():
@@ -176,6 +181,11 @@ func _load_zone(zone_id: String, spawn_pos: Vector3) -> void:
 	player.set_grid(built["grid"])
 	player.global_position = spawn_pos
 	camera_rig.global_position = spawn_pos + Vector3(0, 1.1, 0)
+
+	for landmark_id in GameData.LANDMARKS:
+		var site: Dictionary = GameData.LANDMARKS[landmark_id]
+		if site["zone"] == zone_id and not GameState.discovered_landmarks.has(landmark_id):
+			world_root.add_child(LandmarkSite.new(landmark_id, site["position"], player))
 
 	for p in built["portals"]:
 		p.add_to_group("portals")

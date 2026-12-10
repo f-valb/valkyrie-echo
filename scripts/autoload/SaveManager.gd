@@ -129,7 +129,7 @@ func _validate_character(data: Dictionary) -> bool:
 	for id in hotbar:
 		if id != "" and not _known_id(id, GameData.SKILLS) and not _known_id(id, GameData.ITEMS):
 			return false
-	if not _validate_items(data) or not _validate_pets(data) or not _validate_quests(data):
+	if not _validate_items(data) or not _validate_pets(data) or not _validate_quests(data) or not _validate_atlas(data):
 		return false
 	for field in ["outfit_color", "zone_spawn"]:
 		var values: Variant = data.get(field)
@@ -138,6 +138,26 @@ func _validate_character(data: Dictionary) -> bool:
 		for value in values:
 			if not _number(value) or absf(value) > 10000.0:
 				return false
+	return true
+
+
+func _validate_atlas(data: Dictionary) -> bool:
+	var visited: Variant = data.get("visited_zones", {"town": true, data["current_zone"]: true})
+	var discovered: Variant = data.get("discovered_landmarks", {})
+	if not visited is Dictionary or not discovered is Dictionary:
+		return false
+	if not visited.has("town") or not visited.has(data["current_zone"]):
+		return false
+	for zone_id in visited:
+		if not _known_id(zone_id, GameData.ZONES) or not visited[zone_id] is bool or not visited[zone_id]:
+			return false
+	for landmark_id in discovered:
+		if not _known_id(landmark_id, GameData.LANDMARKS) or not discovered[landmark_id] is bool or not discovered[landmark_id]:
+			return false
+		if not visited.has(GameData.LANDMARKS[landmark_id]["zone"]):
+			return false
+	data["visited_zones"] = visited
+	data["discovered_landmarks"] = discovered
 	return true
 
 

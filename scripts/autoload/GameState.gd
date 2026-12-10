@@ -10,6 +10,7 @@ signal mvp_defeated(boss_name: String)
 signal pets_changed
 signal outfit_changed
 signal quests_changed
+signal landmark_discovered(landmark_id: String)
 
 enum QuestStatus { AVAILABLE, ACTIVE, READY, COMPLETE }
 
@@ -52,6 +53,8 @@ var current_zone: String = "town"
 var zone_spawn: Vector3 = START_SPAWN
 var save_zone: String = "town"
 var quest_progress: Dictionary = {}
+var visited_zones: Dictionary = {}
+var discovered_landmarks: Dictionary = {}
 
 # Monster Taming & Companion Pets
 # Each pet: { "uid": int, "monster_id": String, "nickname": String, "lv": int, "bond": int }
@@ -104,6 +107,8 @@ func reset_new_game() -> void:
 	skill_points = 3
 	zeny = 750
 	quest_progress.clear()
+	visited_zones = {"town": true}
+	discovered_landmarks.clear()
 	stats = {"str": 6, "agi": 6, "vit": 5, "int": 5, "dex": 6, "luk": 4}
 	learned_skills = {"first_aid": 1}
 	equipment = {
@@ -140,6 +145,22 @@ func reset_new_game() -> void:
 	emit_signal("stats_changed")
 	emit_signal("inventory_changed")
 	emit_signal("quests_changed")
+
+
+func request_atlas_travel(zone_id: String) -> bool:
+	if zone_id == current_zone or not visited_zones.has(zone_id) or not GameData.ZONES.has(zone_id):
+		return false
+	zone_change_requested.emit(zone_id, GameData.ZONES[zone_id]["atlas_spawn"])
+	return true
+
+
+func discover_landmark(landmark_id: String) -> bool:
+	var landmark: Dictionary = GameData.LANDMARKS.get(landmark_id, {})
+	if landmark.get("zone") != current_zone or discovered_landmarks.has(landmark_id):
+		return false
+	discovered_landmarks[landmark_id] = true
+	landmark_discovered.emit(landmark_id)
+	return true
 
 
 func quest_status(quest_id: String) -> QuestStatus:
@@ -252,6 +273,7 @@ const SAVED_FIELDS := [
 	"skill_points", "zeny", "hp", "sp", "stats", "learned_skills", "equipment", "inventory",
 	"kafra_storage", "hotbar", "current_zone", "save_zone", "tamed_pets", "active_pet_uid",
 	"_next_pet_uid", "outfit_color_name", "quest_progress",
+	"visited_zones", "discovered_landmarks",
 ]
 
 

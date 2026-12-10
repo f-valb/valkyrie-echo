@@ -431,14 +431,25 @@ const MONSTERS := {
 }
 
 const ZONES := {
-	"town":    {"name": "Marina Bay — Singapore", "bgm": "bgm_town", "subtitle": "Safe Haven — Merlion Waterfront", "safe": true},
-	"manila":  {"name": "Intramuros — Manila Plaza", "bgm": "bgm_town", "subtitle": "Philippine Heritage (Lv 15–32)", "safe": false},
-	"meadow":  {"name": "Aurelia Plains", "bgm": "bgm_meadow", "subtitle": "South Frontier (Lv 1–12)", "safe": false},
-	"woods":   {"name": "Elderglen Forest", "bgm": "bgm_woods", "subtitle": "Ancient Canopy (Lv 12–28)", "safe": false},
-	"desert":  {"name": "Sunscorch Wastes", "bgm": "bgm_meadow", "subtitle": "Golden Dunes (Lv 20–36)", "safe": false},
-	"crypt":   {"name": "Ashen Catacombs", "bgm": "bgm_crypt", "subtitle": "Boss Sanctum (Lv 26–50)", "safe": false},
-	"glacier": {"name": "Frostpeak Glaciers", "bgm": "bgm_woods", "subtitle": "Frozen Highlands (Lv 32–55)", "safe": false},
-	"volcano": {"name": "Obsidian Caldera", "bgm": "bgm_crypt", "subtitle": "Volcanic Abyss (Lv 45–65)", "safe": false},
+	"town":    {"name": "Marina Bay — Singapore", "bgm": "bgm_town", "subtitle": "Safe Haven — Merlion Waterfront", "safe": true, "atlas_spawn": Vector3(0, 0, 7.5)},
+	"manila":  {"name": "Intramuros — Manila Plaza", "bgm": "bgm_town", "subtitle": "Philippine Heritage (Lv 15–32)", "safe": false, "atlas_spawn": Vector3(0, 0, 14)},
+	"meadow":  {"name": "Aurelia Plains", "bgm": "bgm_meadow", "subtitle": "South Frontier (Lv 1–12)", "safe": false, "atlas_spawn": Vector3(0, 0, -18)},
+	"woods":   {"name": "Elderglen Forest", "bgm": "bgm_woods", "subtitle": "Ancient Canopy (Lv 12–28)", "safe": false, "atlas_spawn": Vector3(-18, 0, 0)},
+	"desert":  {"name": "Sunscorch Wastes", "bgm": "bgm_meadow", "subtitle": "Golden Dunes (Lv 20–36)", "safe": false, "atlas_spawn": Vector3(18, 0, 0)},
+	"crypt":   {"name": "Ashen Catacombs", "bgm": "bgm_crypt", "subtitle": "Boss Sanctum (Lv 26–50)", "safe": false, "atlas_spawn": Vector3(0, 0, 18)},
+	"glacier": {"name": "Frostpeak Glaciers", "bgm": "bgm_woods", "subtitle": "Frozen Highlands (Lv 32–55)", "safe": false, "atlas_spawn": Vector3(-18, 0, 0)},
+	"volcano": {"name": "Obsidian Caldera", "bgm": "bgm_crypt", "subtitle": "Volcanic Abyss (Lv 45–65)", "safe": false, "atlas_spawn": Vector3(0, 0, 18)},
+}
+
+const LANDMARKS := {
+	"marina_bay": {"zone": "town", "name": "Marina Bay · Merlion Lookout", "position": Vector3(-7.4, 0, -3.5)},
+	"intramuros": {"zone": "manila", "name": "Intramuros · Lantern Walk", "position": Vector3(0, 0, 5)},
+	"sunspoke_crossing": {"zone": "meadow", "name": "Sunspoke Crossing", "position": Vector3(-8, 0, 4)},
+	"mothlight_glade": {"zone": "woods", "name": "Mothlight Glade", "position": Vector3(0, 0, 2)},
+	"glassreed_oasis": {"zone": "desert", "name": "Glassreed Oasis", "position": Vector3(-1, 0, 4.5)},
+	"cinderwake_altar": {"zone": "crypt", "name": "Cinderwake Altar", "position": Vector3(0, 0, -10)},
+	"rimeheart_circle": {"zone": "glacier", "name": "Rimeheart Circle", "position": Vector3(0, 0, -10)},
+	"emberglass_seal": {"zone": "volcano", "name": "Emberglass Seal", "position": Vector3(0, 0, -10)},
 }
 
 
