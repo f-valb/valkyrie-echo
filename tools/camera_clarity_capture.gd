@@ -95,7 +95,7 @@ func _verify_clarity(main: Node, view: String, boss: Node3D) -> bool:
 			printerr("Expected VFX masks for the player and nearby monsters.")
 			return false
 		print("PASS boss: focused label retained, clustered labels suppressed, combat masks active.")
-		return true
+		return _verify_priority_fallback(main, monsters, boss)
 
 	var prop_position := Vector3(-9, 0, 6) if view == "column" else Vector3(-6.2, 0, 5.0)
 	var faded: Array[MeshInstance3D] = []
@@ -115,4 +115,26 @@ func _verify_clarity(main: Node, view: String, boss: Node3D) -> bool:
 			printerr("Expected ", view, " opacity to restore after orbiting away.")
 			return false
 	print("PASS ", view, ": fades when blocking the view and restores after orbiting away.")
+	return true
+
+
+func _verify_priority_fallback(main: Node, monsters: Array[Node], boss: Node3D) -> bool:
+	var selected: Node3D = monsters[0] if monsters[0] != boss else monsters[1]
+	var camera: Camera3D = main.camera_rig.camera
+	var clarity = main.camera_rig._clarity
+	var viewport_rect := root.get_visible_rect()
+	var anchor_height: float = boss.hp_label_height
+	var depth := -camera.to_local(boss.global_position + Vector3.UP * anchor_height).z
+	boss.global_position = camera.project_position(Vector2(8.0, 100.0), depth) - Vector3.UP * anchor_height
+	var candidates: Array[Dictionary] = [
+		{"mob": selected, "priority": 0, "body": clarity._body_rect(camera, selected.global_position, 1.9, 0.65)},
+		{"mob": boss, "priority": 1, "body": clarity._body_rect(camera, boss.global_position, 4.1, 1.15)},
+	]
+	var occupied: Array[Rect2] = [viewport_rect]
+	clarity._layout_labels(camera, candidates, occupied, viewport_rect, null)
+	var boss_rect: Rect2 = clarity._label_rect(camera, boss.hp_label, boss.hp_label.global_position)
+	if not selected.hp_label.visible or not boss.hp_label.visible or not viewport_rect.grow(0.1).encloses(boss_rect):
+		printerr("Expected both crowded priority labels to remain visible and the edge label to be clamped.")
+		return false
+	print("PASS priority labels: selected target survives blocked slots and the boss label clamps to the viewport.")
 	return true

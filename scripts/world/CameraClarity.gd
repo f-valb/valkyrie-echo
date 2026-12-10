@@ -151,11 +151,12 @@ func _layout_labels(camera: Camera3D, candidates: Array[Dictionary], occupied: A
 		return a.mob.get_instance_id() < b.mob.get_instance_id())
 	var shown: Array[Label3D] = []
 	for candidate in candidates:
-		if shown.size() == LABEL_LIMIT:
+		var priority: bool = candidate.priority < 2
+		if not priority and shown.size() >= LABEL_LIMIT:
 			break
 		var label: Label3D = candidate.mob.hp_label
 		var anchor: Vector3 = candidate.mob.to_global(Vector3.UP * candidate.mob.hp_label_height)
-		var attempts := 4 if candidate.priority < 2 else 1
+		var attempts := 4 if priority else 1
 		for step in range(attempts):
 			var lift := float(step) * 0.45
 			var center := anchor + Vector3.UP * lift
@@ -166,10 +167,19 @@ func _layout_labels(camera: Camera3D, candidates: Array[Dictionary], occupied: A
 				continue
 			if occupied.any(func(obstacle: Rect2) -> bool: return rect.intersects(obstacle)):
 				continue
-			label.position.y = candidate.mob.hp_label_height + lift
+			label.global_position = center
 			occupied.append(rect)
 			shown.append(label)
 			break
+		if priority and label not in shown:
+			label.global_position = anchor
+			if viewport_rect.intersects(candidate.body) and not camera.is_position_behind(anchor):
+				var rect := _label_rect(camera, label, anchor)
+				var margin := (rect.size * 0.5).min(viewport_rect.size * 0.5)
+				var center := rect.get_center().clamp(viewport_rect.position + margin, viewport_rect.end - margin)
+				label.global_position = camera.project_position(center, -camera.to_local(anchor).z)
+				occupied.append(_label_rect(camera, label, label.global_position))
+			shown.append(label)
 	for candidate in candidates:
 		candidate.mob.hp_label.visible = candidate.mob.hp_label in shown
 
