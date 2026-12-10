@@ -106,7 +106,8 @@ const SKILLS := {
 	"endure": {
 		"name": "Endure", "icon": "res://assets/icons/armor.png",
 		"type": "buff", "element": "Neutral", "sp": 10, "cast": 0.0, "acd": 0.8, "range": 0.0,
-		"max_lv": 5, "desc": "Boosts DEF/MDEF and prevents hit flinching for 15s."
+		"max_lv": 5, "duration": 15.0, "def_bonus": 12, "mdef_bonus": 12,
+		"desc": "Grants +12 DEF, +12 MDEF (reduces spell damage), and no hit flinch for 15s."
 	},
 	"fire_bolt": {
 		"name": "Fire Bolt", "icon": "res://assets/icons/skill_fire.png",
@@ -222,7 +223,7 @@ const SKILLS := {
 		"name": "Earthshaker", "icon": "res://assets/icons/skill_magnum.png",
 		"type": "physical_aoe", "element": "Earth", "sp": 30, "cast": 0.2, "acd": 1.35, "range": 4.8, "aoe": 4.8,
 		"max_lv": 10, "mult": 2.65, "mult_per_lv": 0.32, "stun_chance": 0.40,
-		"desc": "Shatters the earth in a seismic Earth shockwave that stuns foes."
+		"desc": "Shatters the earth in a seismic Earth shockwave with a 40% stun chance per foe."
 	},
 }
 

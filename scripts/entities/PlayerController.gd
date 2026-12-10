@@ -295,18 +295,18 @@ func _execute_skill(skill_id: String, mob: MonsterEntity, t_pos: Vector3) -> voi
 		AudioManager.play_sfx("sfx_cast")
 	elif stype == "buff":
 		if skill_id == "endure":
-			GameState.buff_endure = 15.0
+			GameState.buff_endure = float(sk["duration"])
 			FloatingText.spawn(get_parent(), global_position, "ENDURE!", Color(0.95, 0.85, 0.45), 34)
+			CombatVFX.spawn_shockwave(get_parent(), global_position, Color(0.95, 0.9, 0.45), 2.5)
 		elif skill_id == "improve_conc":
 			GameState.buff_conc = 25.0
 			FloatingText.spawn(get_parent(), global_position, "CONCENTRATION!", Color(0.55, 1.0, 0.62), 34)
+			CombatVFX.spawn_shockwave(get_parent(), global_position, Color(0.95, 0.9, 0.45), 2.5)
 		elif sk.has("duration"):
 			GameState.apply_job_buff(skill_id, sk_lv)
 			JobBuffVFX.spawn(self, skill_id, elem_col)
 			var label_height := 1.05 if skill_id == "divine_aegis" else 0.5
 			FloatingText.spawn(get_parent(), global_position + Vector3.UP * label_height, str(sk["name"]).to_upper(), elem_col, 38)
-		if not sk.has("duration"):
-			CombatVFX.spawn_shockwave(get_parent(), global_position, Color(0.95, 0.9, 0.45), 2.5)
 		AudioManager.play_sfx("sfx_cast")
 	elif stype == "debuff" and mob != null and mob.is_alive():
 		mob.take_damage(1, false, self, "provoke")
@@ -316,8 +316,7 @@ func _execute_skill(skill_id: String, mob: MonsterEntity, t_pos: Vector3) -> voi
 		var hits := int(sk.get("hits", 1))
 		for _h in range(hits):
 			var dmg := _calc_phys_damage(mob, mult, elem)
-			var status := "stun" if (sk.has("stun_chance") and randf() < float(sk["stun_chance"])) else ""
-			mob.take_damage(dmg["dmg"], dmg["crit"], self, status)
+			mob.take_damage(dmg["dmg"], dmg["crit"], self, _roll_stun(sk))
 		CombatVFX.spawn_burst(get_parent(), mob.global_position, Color(1.0, 0.72, 0.35), 1.6, 20)
 		if GameState.job_id != "archer":
 			CombatVFX.spawn_slash_ribbon(get_parent(), global_position, sprite.facing_vec, Color(1.0, 0.78, 0.36), false)
@@ -339,7 +338,7 @@ func _execute_skill(skill_id: String, mob: MonsterEntity, t_pos: Vector3) -> voi
 		for m in get_tree().get_nodes_in_group("monsters"):
 			if m is MonsterEntity and m.is_alive() and m.global_position.distance_to(center) <= aoe:
 				var dmg := _calc_phys_damage(m, mult, elem)
-				m.take_damage(dmg["dmg"], dmg["crit"], self)
+				m.take_damage(dmg["dmg"], dmg["crit"], self, _roll_stun(sk))
 	elif stype == "magic" and mob != null and mob.is_alive():
 		var mult := float(sk["mult"]) + float(sk_lv - 1) * float(sk.get("mult_per_lv", 0.25))
 		var hits := int(sk.get("hits", 1))
@@ -369,6 +368,10 @@ func _execute_skill(skill_id: String, mob: MonsterEntity, t_pos: Vector3) -> voi
 				m.take_damage(dmg, false, self, status)
 
 	GameState.emit_signal("stats_changed")
+
+
+func _roll_stun(skill: Dictionary) -> String:
+	return "stun" if skill.has("stun_chance") and randf() < float(skill["stun_chance"]) else ""
 
 
 func _calc_phys_damage(mob: MonsterEntity, skill_mult: float, atk_elem: String) -> Dictionary:
@@ -539,7 +542,7 @@ func _try_evade() -> void:
 		camera_rig.add_shake(0.22)
 
 
-func receive_damage(raw_atk: int, _attacker: Node3D) -> void:
+func receive_damage(raw_atk: int, _attacker: Node3D, is_magic: bool = false) -> void:
 	if _evade_remaining > EVADE_DURATION - EVADE_INVULNERABILITY:
 		FloatingText.spawn(get_parent(), global_position + Vector3(0, 2.3, 0), "EVADE", Color(0.55, 0.92, 1.0))
 		CombatVFX.trigger_hit_stop(get_tree(), 0.045)
@@ -552,9 +555,12 @@ func receive_damage(raw_atk: int, _attacker: Node3D) -> void:
 		FloatingText.spawn(get_parent(), global_position, "MISS", Color(0.55, 0.82, 1.0), 30)
 		return
 	var hard_red := 1.0 - float(GameState.get_hard_def()) / 100.0
-	var dmg := maxi(1, int(float(raw_atk) * hard_red) - GameState.get_soft_def())
+	var damage := int(float(raw_atk) * hard_red) - GameState.get_soft_def()
+	if is_magic:
+		damage = int(float(damage) * (1.0 - float(GameState.get_mdef()) / 100.0))
+	var dmg := maxi(1, damage)
 	GameState.hp = maxi(0, GameState.hp - dmg)
-	sprite.trigger_hit_flash(not GameState.has_job_buff_poise())
+	sprite.trigger_hit_flash(not GameState.has_poise())
 	FloatingText.spawn(get_parent(), global_position, "-%d" % dmg, Color(1.0, 0.32, 0.32), 36)
 	GameState.emit_signal("stats_changed")
 

@@ -699,10 +699,10 @@ func _refresh_stats() -> void:
 		stats_vbox.add_child(row)
 
 	var summary := Label.new()
-	summary.text = "\nATK: %d   MATK: %d\nDEF: %d + %d   CRIT: %.1f%%\nHIT: %d   FLEE: %d   ASPD: %.0f" % [
+	summary.text = "\nATK: %d   MATK: %d\nDEF: %d + %d   MDEF: %d\nHIT: %d   FLEE: %d   ASPD: %.0f\nCRIT: %.1f%%" % [
 		GameState.get_atk(), GameState.get_matk(),
-		GameState.get_hard_def(), GameState.get_soft_def(),
-		GameState.get_crit(), GameState.get_hit(), GameState.get_flee(), GameState.get_aspd()
+		GameState.get_hard_def(), GameState.get_soft_def(), GameState.get_mdef(),
+		GameState.get_hit(), GameState.get_flee(), GameState.get_aspd(), GameState.get_crit()
 	]
 	summary.add_theme_color_override("font_color", Color(0.84, 0.92, 1.0))
 	stats_vbox.add_child(summary)

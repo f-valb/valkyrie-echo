@@ -279,6 +279,7 @@ func make_save_data() -> Dictionary:
 
 
 func restore_save_data(data: Dictionary) -> void:
+	buff_endure = 0.0
 	_job_buffs.clear()
 	for field in SAVED_FIELDS:
 		if field == "hotbar":
@@ -294,11 +295,12 @@ func restore_save_data(data: Dictionary) -> void:
 
 
 func _process(delta: float) -> void:
+	var expired := false
 	if buff_endure > 0.0:
 		buff_endure = maxf(0.0, buff_endure - delta)
+		expired = buff_endure == 0.0
 	if buff_conc > 0.0:
 		buff_conc = maxf(0.0, buff_conc - delta)
-	var expired := false
 	for skill_id in _job_buffs.keys():
 		var buff: Dictionary = _job_buffs[skill_id]
 		buff["remaining"] -= delta
@@ -321,7 +323,9 @@ func apply_job_buff(skill_id: String, skill_level: int) -> void:
 	}
 
 
-func has_job_buff_poise() -> bool:
+func has_poise() -> bool:
+	if buff_endure > 0.0:
+		return true
 	for buff in _job_buffs.values():
 		if buff["poise"]:
 			return true
@@ -427,7 +431,7 @@ func get_hard_def() -> int:
 			var item: Dictionary = GameData.ITEMS.get(eq["id"], {})
 			total += int(item.get("def", 0)) + int(eq.get("refine", 0)) * 2
 	if buff_endure > 0.0:
-		total += 12
+		total += int(GameData.SKILLS["endure"]["def_bonus"])
 	for buff in _job_buffs.values():
 		total += int(buff["def_bonus"])
 	return mini(total, 85)
@@ -435,6 +439,10 @@ func get_hard_def() -> int:
 
 func get_soft_def() -> int:
 	return int(float(get_total_stat("vit")) * 0.85)
+
+
+func get_mdef() -> int:
+	return int(GameData.SKILLS["endure"]["mdef_bonus"]) if buff_endure > 0.0 else 0
 
 
 func get_hit() -> int:
