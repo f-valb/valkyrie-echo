@@ -15,6 +15,8 @@ var log_box: RichTextLabel
 var cheat_input: LineEdit
 var hotbar_btns: Array[Button] = []
 var minimap_ctrl: Control
+var quest_tracker: PanelContainer
+var quest_tracker_content: VBoxContainer
 
 # Toggleable RO-style windows
 var win_stats: PanelContainer
@@ -22,6 +24,7 @@ var win_inv: PanelContainer
 var win_equip: PanelContainer
 var win_skills: PanelContainer
 var win_npc: PanelContainer
+var win_story: PanelContainer
 var win_cheats: PanelContainer
 var win_pets: PanelContainer
 
@@ -31,6 +34,9 @@ var equip_vbox: VBoxContainer
 var skills_vbox: VBoxContainer
 var npc_title: Label
 var npc_vbox: VBoxContainer
+var story_title: Label
+var story_vbox: VBoxContainer
+var story_npc: NPCEntity
 var cheats_vbox: VBoxContainer
 var pets_vbox: VBoxContainer
 
@@ -60,6 +66,7 @@ func _make_bar_style(col: Color) -> StyleBoxFlat:
 func _ready() -> void:
 	_build_status_panel()
 	_build_minimap_panel()
+	_build_quest_tracker()
 	_build_hotbar()
 	_build_chat_log()
 	_build_windows()
@@ -69,7 +76,9 @@ func _ready() -> void:
 	GameState.pets_changed.connect(_refresh_all)
 	GameState.outfit_changed.connect(_refresh_all)
 	GameState.log_message.connect(_append_log)
+	GameState.quests_changed.connect(_refresh_quests)
 	_refresh_all()
+	_refresh_quests()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -97,7 +106,7 @@ func _unhandled_input(event: InputEvent) -> void:
 					cheat_input.caret_column = 1
 				get_viewport().set_input_as_handled()
 		elif event.keycode == KEY_ESCAPE:
-			for w in [win_stats, win_inv, win_equip, win_skills, win_npc, win_cheats, win_pets]:
+			for w in [win_stats, win_inv, win_equip, win_skills, win_npc, win_story, win_cheats, win_pets]:
 				w.visible = false
 
 
@@ -227,6 +236,55 @@ func _draw_minimap() -> void:
 			minimap_ctrl.draw_circle(to_map.call(m.global_position), 5.0 if is_mvp else 2.8, Color(1.0, 0.32, 0.92) if is_mvp else Color(1.0, 0.36, 0.32))
 	if player != null:
 		minimap_ctrl.draw_circle(to_map.call(player.global_position), 4.2, Color(1.0, 0.96, 0.42))
+
+
+func _build_quest_tracker() -> void:
+	quest_tracker = PanelContainer.new()
+	quest_tracker.anchor_left = 1.0
+	quest_tracker.anchor_right = 1.0
+	quest_tracker.offset_left = -264
+	quest_tracker.offset_right = -14
+	quest_tracker.offset_top = 228
+	quest_tracker.add_theme_stylebox_override("panel", _make_panel_style())
+	quest_tracker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(quest_tracker)
+	quest_tracker_content = VBoxContainer.new()
+	quest_tracker_content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	quest_tracker.add_child(quest_tracker_content)
+
+
+func _quest_label(parent: Control, message: String, color: Color) -> void:
+	var label := Label.new()
+	label.text = message
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.add_theme_color_override("font_color", color)
+	parent.add_child(label)
+
+
+func _quest_objective_text(quest_id: String) -> String:
+	var quest: Dictionary = GameData.QUESTS[quest_id]
+	if GameState.quest_status(quest_id) == GameState.QuestStatus.READY:
+		return "Ready to turn in"
+	var progress: Dictionary = GameState.quest_progress[quest_id]
+	var objective: Dictionary = quest["objectives"][int(progress["step"])]
+	if int(objective["count"]) == 1:
+		return objective["text"]
+	return "%s  (%d/%d)" % [objective["text"], progress["count"], objective["count"]]
+
+
+func _refresh_quests() -> void:
+	_clear(quest_tracker_content)
+	quest_tracker.visible = false
+	for quest_id in GameState.quest_progress:
+		if GameState.quest_status(quest_id) == GameState.QuestStatus.COMPLETE:
+			continue
+		if not quest_tracker.visible:
+			_quest_label(quest_tracker_content, "QUEST OBJECTIVES", Color(0.95, 0.78, 0.42))
+			quest_tracker.visible = true
+		_quest_label(quest_tracker_content, GameData.QUESTS[quest_id]["title"], Color(1.0, 0.93, 0.72))
+		_quest_label(quest_tracker_content, _quest_objective_text(quest_id), Color(0.84, 0.92, 1.0))
+	if win_story.visible and is_instance_valid(story_npc):
+		_refresh_story()
 
 
 func _process(_delta: float) -> void:
@@ -381,6 +439,11 @@ func _build_windows() -> void:
 	win_npc = npc["panel"]
 	npc_title = npc["title"]
 	npc_vbox = npc["content"]
+
+	var story := _make_window("Story", Vector2(382, 178), Vector2(454, 332))
+	win_story = story["panel"]
+	story_title = story["title"]
+	story_vbox = story["content"]
 
 	var ch := _make_window("GM Cheat Console (F12)", Vector2(400, 90), Vector2(470, 460))
 	win_cheats = ch["panel"]
@@ -698,6 +761,63 @@ func _refresh_cheats() -> void:
 
 
 func open_npc_dialog(npc: NPCEntity) -> void:
+	if GameState.quest_for_npc(npc.npc_id, GameState.current_zone).is_empty():
+		_open_npc_services(npc)
+	else:
+		win_npc.hide()
+		story_npc = npc
+		win_story.show()
+		_refresh_story()
+
+
+func close_npc_dialog() -> void:
+	win_npc.hide()
+	win_story.hide()
+	story_npc = null
+
+
+func _refresh_story() -> void:
+	var npc := story_npc
+	var zone_id := GameState.current_zone
+	var quest_id := GameState.quest_for_npc(npc.npc_id, zone_id)
+	var quest: Dictionary = GameData.QUESTS[quest_id]
+	var status := GameState.quest_status(quest_id)
+	var dialogue_key := {
+		GameState.QuestStatus.AVAILABLE: "offer",
+		GameState.QuestStatus.ACTIVE: "ongoing",
+		GameState.QuestStatus.READY: "turn_in",
+		GameState.QuestStatus.COMPLETE: "completed",
+	}
+	story_title.text = npc.npc_name
+	_clear(story_vbox)
+	var gold := Color(1.0, 0.89, 0.54)
+	_quest_label(story_vbox, quest["title"], gold)
+	_quest_label(story_vbox, quest[dialogue_key[status]], Color(0.94, 0.94, 0.98))
+	if status == GameState.QuestStatus.ACTIVE:
+		_quest_label(story_vbox, _quest_objective_text(quest_id), Color(0.84, 0.92, 1.0))
+	else:
+		var reward_label := "Reward received" if status == GameState.QuestStatus.COMPLETE else "Reward"
+		_quest_label(story_vbox, "%s: %s" % [reward_label, GameState.quest_reward_text(quest_id)], gold)
+
+	if status == GameState.QuestStatus.AVAILABLE or status == GameState.QuestStatus.READY:
+		var action := Button.new()
+		action.text = "Accept quest" if status == GameState.QuestStatus.AVAILABLE else "Turn in quest"
+		action.pressed.connect(func():
+			if status == GameState.QuestStatus.AVAILABLE:
+				GameState.accept_quest(quest_id, npc.npc_id, zone_id)
+			else:
+				GameState.turn_in_quest(quest_id, npc.npc_id, zone_id)
+		)
+		story_vbox.add_child(action)
+
+	var services := Button.new()
+	services.text = "Guild services"
+	services.pressed.connect(func(): _open_npc_services(npc))
+	story_vbox.add_child(services)
+
+
+func _open_npc_services(npc: NPCEntity) -> void:
+	win_story.hide()
 	win_npc.visible = true
 	npc_title.text = npc.npc_name
 	_clear(npc_vbox)
@@ -725,6 +845,11 @@ func open_npc_dialog(npc: NPCEntity) -> void:
 				)
 				npc_vbox.add_child(b)
 		"kafra":
+			if not GameState.quest_for_npc(npc.npc_id, GameState.current_zone).is_empty():
+				var story_button := Button.new()
+				story_button.text = "Story dialogue"
+				story_button.pressed.connect(func(): open_npc_dialog(npc))
+				npc_vbox.add_child(story_button)
 			var intro := Label.new()
 			intro.text = "Welcome to the Wayfarer Guild! How may I assist you?"
 			npc_vbox.add_child(intro)

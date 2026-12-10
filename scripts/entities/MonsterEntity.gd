@@ -31,6 +31,8 @@ var respawn_timer: float = 0.0
 
 func setup(p_id: String, spawn_pos: Vector3) -> void:
 	monster_id = p_id
+	var spawn_zone := GameState.current_zone
+	died.connect(func(monster: MonsterEntity): GameState.record_monster_death(monster.monster_id, spawn_zone))
 	data = GameData.MONSTERS[p_id]
 	home_pos = spawn_pos
 	position = spawn_pos
