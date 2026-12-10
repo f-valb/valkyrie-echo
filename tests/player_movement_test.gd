@@ -92,15 +92,57 @@ func _run() -> void:
 	_check(player._evade_remaining > 0.0 and camera.shake_amount == 0.0, "rolling works with camera shake disabled")
 	var settings := ConfigFile.new()
 	_check(settings.load(GameState.SETTINGS_PATH) == OK and settings.get_value("accessibility", "camera_shake", true) == false, "camera shake preference is saved")
-	DirAccess.remove_absolute(GameState.SETTINGS_PATH)
-
 	player.position = Vector3(-1, 0, 0)
 	player._move_direct(Vector3(1, 0, 0))
 	_check(player.position.is_zero_approx(), "direct movement can escape a solid cell after combat pursuit")
 
+	await _check_hud(player)
+	DirAccess.remove_absolute(GameState.SETTINGS_PATH)
+
 	if _failures == 0:
 		print("Player movement and evade regression checks passed")
 	get_tree().quit(0 if _failures == 0 else 1)
+
+
+func _check_hud(player: PlayerController) -> void:
+	var hud := MainHUD.new()
+	hud.player = player
+	add_child(hud)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	var shake := hud.find_children("*", "CheckButton", true, false)[0] as CheckButton
+	var slot := hud.hotbar_btns[0]
+	var controls_panel := shake.get_parent().get_parent() as Control
+	var hotbar_panel := slot.get_parent().get_parent() as Control
+	var chat_panel := hud.log_box.get_parent().get_parent() as Control
+	var controls_rect := controls_panel.get_global_rect()
+	_check(not controls_rect.intersects(hotbar_panel.get_global_rect()), "controls hint does not overlap the restyled hotbar")
+	_check(not controls_rect.intersects(chat_panel.get_global_rect()), "controls hint does not overlap the restyled chat log")
+
+	shake.grab_focus()
+	_check(shake.has_focus(), "camera shake toggle remains keyboard-focusable")
+	shake.release_focus()
+	for button in [shake, slot]:
+		player._process(PlayerController.EVADE_COOLDOWN + 0.1)
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.position = button.get_global_rect().get_center()
+		click.pressed = true
+		get_viewport().push_input(click, true)
+		click.pressed = false
+		get_viewport().push_input(click, true)
+		await get_tree().process_frame
+		_check(not button.has_focus(), "mouse-clicked HUD button releases focus")
+		var space := InputEventKey.new()
+		space.keycode = KEY_SPACE
+		space.physical_keycode = KEY_SPACE
+		space.pressed = true
+		get_viewport().push_input(space, true)
+		space.pressed = false
+		get_viewport().push_input(space, true)
+		_check(player._evade_remaining > 0.0, "Space rolls after clicking a HUD button")
+	_check(GameState.camera_shake_enabled, "mouse click still toggles camera shake")
 
 
 func _check(condition: bool, description: String) -> void:
