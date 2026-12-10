@@ -957,7 +957,14 @@ func _open_npc_services(npc: NPCEntity) -> void:
 
 	match npc.role:
 		"story":
-			_quest_label(npc_vbox, npc.dialogue, Color(0.94, 0.94, 0.98))
+			var dialogue := npc.dialogue
+			if npc.npc_id == "plaza_lamplighter":
+				match GameState.quest_status("intramuros_lanterns"):
+					GameState.QuestStatus.AVAILABLE:
+						dialogue = "Speak with the Intramuros Guide if you're looking to help in the plaza."
+					GameState.QuestStatus.READY, GameState.QuestStatus.COMPLETE:
+						dialogue = "Thanks for looking after the plaza, Wayfarer."
+			_quest_label(npc_vbox, dialogue, Color(0.94, 0.94, 0.98))
 		"job":
 			var intro := Label.new()
 			intro.text = "Choose your First Class path in Aethelgard!\nYou will receive a starter class weapon and core skills."
