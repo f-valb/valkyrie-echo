@@ -551,7 +551,7 @@ func _build_windows() -> void:
 	npc_title = npc["title"]
 	npc_vbox = npc["content"]
 
-	var story := _make_window("Story", Vector2(382, 178), Vector2(454, 332))
+	var story := _make_window("Story", Vector2(382, 178), Vector2(454, 366))
 	win_story = story["panel"]
 	story_title = story["title"]
 	story_vbox = story["content"]
