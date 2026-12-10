@@ -151,9 +151,10 @@ func _layout_labels(camera: Camera3D, candidates: Array[Dictionary], occupied: A
 		return a.mob.get_instance_id() < b.mob.get_instance_id())
 	var shown: Array[Label3D] = []
 	var priority_rects: Array[Rect2] = []
+	var shown_on_screen := 0
 	for candidate in candidates:
 		var priority: bool = candidate.priority < 2
-		if not priority and shown.size() >= LABEL_LIMIT:
+		if not priority and shown_on_screen >= LABEL_LIMIT:
 			break
 		var label: Label3D = candidate.mob.hp_label
 		var anchor: Vector3 = candidate.mob.to_global(Vector3.UP * candidate.mob.hp_label_height)
@@ -173,18 +174,21 @@ func _layout_labels(camera: Camera3D, candidates: Array[Dictionary], occupied: A
 			if priority:
 				priority_rects.append(rect)
 			shown.append(label)
+			shown_on_screen += 1
 			break
 		if priority and label not in shown:
 			label.global_position = anchor
-			if viewport_rect.intersects(candidate.body) and not camera.is_position_behind(anchor):
+			if not camera.is_position_behind(anchor):
 				var rect := _label_rect(camera, label, anchor)
-				var margin := (rect.size * 0.5).min(viewport_rect.size * 0.5)
-				var center := rect.get_center().clamp(viewport_rect.position + margin, viewport_rect.end - margin)
-				center.y = _stack_priority_label(rect, center, viewport_rect, priority_rects)
-				label.global_position = camera.project_position(center, -camera.to_local(anchor).z)
-				rect = _label_rect(camera, label, label.global_position)
-				occupied.append(rect)
-				priority_rects.append(rect)
+				if viewport_rect.intersects(candidate.body) or viewport_rect.intersects(rect):
+					var margin := (rect.size * 0.5).min(viewport_rect.size * 0.5)
+					var center := rect.get_center().clamp(viewport_rect.position + margin, viewport_rect.end - margin)
+					center.y = _stack_priority_label(rect, center, viewport_rect, priority_rects)
+					label.global_position = camera.project_position(center, -camera.to_local(anchor).z)
+					rect = _label_rect(camera, label, label.global_position)
+					occupied.append(rect)
+					priority_rects.append(rect)
+					shown_on_screen += 1
 			shown.append(label)
 	for candidate in candidates:
 		candidate.mob.hp_label.visible = candidate.mob.hp_label in shown

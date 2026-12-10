@@ -140,4 +140,20 @@ func _verify_priority_fallback(main: Node, monsters: Array[Node], boss: Node3D) 
 		printerr("Expected both crowded priority labels to remain visible and stack at the viewport edge.")
 		return false
 	print("PASS priority labels: selected target and boss stay visible and stack at the viewport edge.")
+	boss.global_position = camera.project_position(Vector2(-640.0, 100.0), depth) - Vector3.UP * anchor_height
+	candidates = [{"mob": boss, "priority": 1, "body": Rect2()}]
+	for mob in monsters:
+		if mob == boss:
+			continue
+		var slot := Vector2(640.0, 65.0 + 95.0 * candidates.size())
+		mob.global_position = camera.project_position(slot, depth) - Vector3.UP * mob.hp_label_height
+		candidates.append({"mob": mob, "priority": 2, "distance": candidates.size()})
+		if candidates.size() == 7:
+			break
+	occupied.clear()
+	clarity._layout_labels(camera, candidates, occupied, viewport_rect, null)
+	if occupied.size() != 6:
+		printerr("Expected an offscreen boss not to consume any of the six visible label slots.")
+		return false
+	print("PASS label cap: offscreen boss does not displace any on-screen labels.")
 	return true
