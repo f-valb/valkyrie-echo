@@ -72,9 +72,9 @@ func _ready() -> void:
 func _load_zone(zone_id: String, spawn_pos: Vector3) -> void:
 	GameState.current_zone = zone_id
 
-	# Clear old dynamic entities (keep player)
+	# Clear old dynamic entities, keeping the player and their companion.
 	for c in entities_root.get_children():
-		if c != player:
+		if c != player and c != active_pet:
 			c.queue_free()
 
 	var built := ZoneBuilder.build_zone(zone_id, world_root)

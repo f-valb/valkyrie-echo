@@ -206,34 +206,37 @@ static func build_zone(zone_id: String, root: Node3D) -> Dictionary:
 			_build_desert(root, grid, portals, spawns)
 		"glacier":
 			pano_mat.panorama = load("res://assets/hdris/town_sky.hdr")
-			pano_mat.energy_multiplier = 1.02
+			pano_mat.energy_multiplier = 0.88
 			env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-			env.ambient_light_sky_contribution = 0.78
-			env.ambient_light_color = Color(0.62, 0.82, 1.0)
-			env.ambient_light_energy = 0.62
-			env.fog_light_color = Color(0.76, 0.90, 1.0)
-			env.fog_density = 0.0055
-			env.volumetric_fog_density = 0.012
-			env.volumetric_fog_albedo = Color(0.82, 0.94, 1.0)
+			env.ambient_light_sky_contribution = 0.55
+			env.ambient_light_color = Color(0.66, 0.77, 0.90)
+			env.ambient_light_energy = 0.48
+			env.fog_light_color = Color(0.53, 0.67, 0.82)
+			env.fog_density = 0.0038
+			env.volumetric_fog_density = 0.006
+			env.volumetric_fog_albedo = Color(0.68, 0.79, 0.92)
 			env.volumetric_fog_anisotropy = 0.60
-			sun.light_color = Color(0.84, 0.94, 1.0)
-			sun.light_energy = 1.08
+			env.glow_intensity = 0.42
+			env.tonemap_exposure = 0.86
+			sun.light_color = Color(0.94, 0.96, 1.0)
+			sun.light_energy = 0.90
 			sun.rotation_degrees = Vector3(-36, -42, 0)
 			_build_glacier(root, grid, portals, spawns)
 		"volcano":
 			env.background_mode = Environment.BG_COLOR
 			env.background_color = Color(0.11, 0.03, 0.02)
 			env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-			env.ambient_light_color = Color(0.55, 0.22, 0.14)
-			env.ambient_light_energy = 0.72
-			env.fog_light_color = Color(0.42, 0.14, 0.08)
-			env.fog_density = 0.011
-			env.volumetric_fog_density = 0.022
-			env.volumetric_fog_albedo = Color(0.68, 0.26, 0.14)
+			env.ambient_light_color = Color(0.58, 0.43, 0.34)
+			env.ambient_light_energy = 0.64
+			env.fog_light_color = Color(0.35, 0.17, 0.11)
+			env.fog_density = 0.008
+			env.volumetric_fog_density = 0.014
+			env.volumetric_fog_albedo = Color(0.65, 0.38, 0.24)
 			env.volumetric_fog_emission = Color(0.14, 0.035, 0.01)
-			env.volumetric_fog_emission_energy = 0.42
+			env.volumetric_fog_emission_energy = 0.30
 			env.volumetric_fog_anisotropy = 0.55
-			sun.light_color = Color(1.0, 0.56, 0.28)
+			env.glow_intensity = 0.46
+			sun.light_color = Color(1.0, 0.83, 0.68)
 			sun.light_energy = 1.05
 			sun.rotation_degrees = Vector3(-48, 28, 0)
 			_build_volcano(root, grid, portals, spawns)
@@ -1818,8 +1821,8 @@ static func _build_glacier(root: Node3D, grid: AStarGrid2D, portals: Array, spaw
 
 	var boss_light := OmniLight3D.new()
 	boss_light.position = Vector3(0, 4.2, -13.0)
-	boss_light.light_color = Color(0.42, 0.86, 1.0)
-	boss_light.light_energy = 4.2
+	boss_light.light_color = Color(0.60, 0.77, 1.0)
+	boss_light.light_energy = 2.7
 	boss_light.omni_range = 18.0
 	root.add_child(boss_light)
 
@@ -1861,8 +1864,8 @@ static func _build_volcano(root: Node3D, grid: AStarGrid2D, portals: Array, spaw
 		root.add_child(lava)
 		var lglow := OmniLight3D.new()
 		lglow.position = Vector3(lx * 0.72, 2.5, 0)
-		lglow.light_color = Color(1.0, 0.38, 0.10)
-		lglow.light_energy = 4.2
+		lglow.light_color = Color(1.0, 0.49, 0.20)
+		lglow.light_energy = 3.0
 		lglow.omni_range = 18.0
 		root.add_child(lglow)
 
@@ -1893,8 +1896,8 @@ static func _build_volcano(root: Node3D, grid: AStarGrid2D, portals: Array, spaw
 
 	var boss_light := OmniLight3D.new()
 	boss_light.position = Vector3(0, 4.4, -13.0)
-	boss_light.light_color = Color(1.0, 0.36, 0.12)
-	boss_light.light_energy = 5.0
+	boss_light.light_color = Color(1.0, 0.65, 0.42)
+	boss_light.light_energy = 3.8
 	boss_light.omni_range = 19.0
 	root.add_child(boss_light)
 

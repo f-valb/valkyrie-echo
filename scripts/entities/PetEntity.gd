@@ -8,7 +8,6 @@ var sprite: RiggedCharacter3D
 var name_label: Label3D
 var attack_cd: float = 0.0
 var move_speed: float = 7.4
-var _current_target: MonsterEntity = null
 
 
 func setup(pet_data: Dictionary, player_node: Node3D) -> void:
@@ -32,9 +31,10 @@ func setup(pet_data: Dictionary, player_node: Node3D) -> void:
 	name_label = Label3D.new()
 	name_label.position = Vector3(0, 1.95, 0)
 	name_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	name_label.font_size = 28
-	name_label.pixel_size = 0.008
-	name_label.outline_size = 9
+	name_label.fixed_size = true
+	name_label.font_size = 24
+	name_label.pixel_size = 0.00085
+	name_label.outline_size = 6
 	name_label.modulate = Color(1.0, 0.84, 0.96)
 	add_child(name_label)
 	refresh_label(pet_data)
@@ -86,7 +86,7 @@ func _setup_pet_model(p_id: String) -> void:
 		"magma_slime":
 			sprite.setup_slime(Color(1.0, 0.36, 0.10), 0.94)
 		"cinder_fang":
-			sprite.setup_glb("res://assets/models3d/monsters/Wolf.glb", 0.78, "melee", Color(1.0, 0.48, 0.24))
+			sprite.setup_glb("res://assets/models3d/monsters/Snake_angry.glb", 0.76, "melee", Color(1.0, 0.48, 0.24))
 		"ashen_reaver":
 			sprite.setup_glb("res://assets/models3d/monsters/Skeleton_Warrior.glb", 0.84, "melee", Color(1.0, 0.45, 0.28))
 		_:
@@ -99,35 +99,30 @@ func _process(delta: float) -> void:
 	attack_cd = maxf(0.0, attack_cd - delta)
 
 	# Pick player's current monster target if alive & nearby, else follow player smoothly
-	var tgt: MonsterEntity = null
-	if owner_player.get("target_monster") is MonsterEntity:
-		var cand: MonsterEntity = owner_player.get("target_monster")
-		if is_instance_valid(cand) and cand.state != MonsterEntity.AIState.DEAD and cand.position.distance_to(owner_player.position) <= 10.0:
-			tgt = cand
+	var tgt := owner_player.get("target_monster") as MonsterEntity
+	if is_instance_valid(tgt) and (not tgt.is_alive() or tgt.position.distance_to(owner_player.position) > 10.0):
+		tgt = null
 
-	if tgt != null:
-		_current_target = tgt
+	sprite.is_moving = false
+	if is_instance_valid(tgt):
 		var to_m := tgt.position - position
 		to_m.y = 0.0
 		var dist := to_m.length()
+		if dist > 0.03:
+			sprite.facing_vec = to_m / dist
 		if dist > 1.75:
-			var step := to_m.normalized() * move_speed * delta
-			position += step
-			sprite.set_facing(to_m)
-			sprite.set_state("walk")
-		else:
-			sprite.set_facing(to_m)
-			if attack_cd <= 0.0:
-				attack_cd = 1.35
-				sprite.play_attack("melee")
-				var pet_data := GameState.get_active_pet()
-				var plv := int(pet_data.get("lv", 1))
-				var bond := int(pet_data.get("bond", 35))
-				var dmg := 14 + plv * 2 + bond / 2 + randi_range(0, 8)
-				tgt.take_damage(dmg, false, owner_player, "Neutral")
-				CombatVFX.spawn_shockwave(get_parent(), tgt.position + Vector3(0, 0.2, 0), Color(1.0, 0.72, 0.95), 1.4)
+			position += sprite.facing_vec * minf(dist - 1.75, move_speed * delta)
+			sprite.is_moving = true
+		elif attack_cd <= 0.0:
+			attack_cd = 1.35
+			sprite.trigger_attack()
+			var pet_data := GameState.get_active_pet()
+			var plv := int(pet_data.get("lv", 1))
+			var bond := int(pet_data.get("bond", 35))
+			var dmg := 14 + plv * 2 + bond / 2 + randi_range(0, 8)
+			tgt.take_damage(dmg, false, owner_player)
+			CombatVFX.spawn_shockwave(get_parent(), tgt.position + Vector3(0, 0.2, 0), Color(1.0, 0.72, 0.95), 1.4)
 	else:
-		_current_target = null
 		var follow_pos := owner_player.position + Vector3(-1.65, 0.0, 1.05)
 		var to_p := follow_pos - position
 		to_p.y = 0.0
@@ -136,8 +131,6 @@ func _process(delta: float) -> void:
 			position = follow_pos
 		elif dist > 0.45:
 			var spd := move_speed * (1.25 if dist > 4.0 else 0.92)
-			position += to_p.normalized() * minf(dist, spd * delta)
-			sprite.set_facing(to_p)
-			sprite.set_state("walk")
-		else:
-			sprite.set_state("idle")
+			sprite.facing_vec = to_p / dist
+			position += sprite.facing_vec * minf(dist, spd * delta)
+			sprite.is_moving = true
