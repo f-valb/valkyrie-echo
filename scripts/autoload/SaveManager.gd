@@ -160,6 +160,12 @@ func _validate_quests(data: Dictionary) -> bool:
 		var count_limit: int = objectives[step]["count"] if step < objectives.size() else 1
 		if progress["count"] >= count_limit:
 			return false
+		var choices: Dictionary = GameData.QUESTS[quest_id].get("choices", {})
+		if progress["claimed"] and not choices.is_empty():
+			if not _known_id(progress.get("choice"), choices):
+				return false
+		elif progress.has("choice"):
+			return false
 	data["quest_progress"] = quests
 	return true
 

@@ -1411,8 +1411,12 @@ static func _build_manila(root: Node3D, grid: AStarGrid2D, portals: Array, npcs:
 	for lp in [Vector3(-4.8, 0, -12.5), Vector3(4.8, 0, -12.5), Vector3(-4.8, 0, 11.5), Vector3(4.8, 0, 11.5)]:
 		_add_lantern(root, lp, Color(1.0, 0.80, 0.44), 1.1)
 
-	# Friendly Manila NPC
+	# Friendly Manila NPCs
 	npcs.append({"id": "kafra", "name": "Intramuros Guide", "role": "kafra", "pos": Vector3(-3.8, 0, 14.2)})
+	npcs.append({
+		"id": "plaza_lamplighter", "name": "Plaza Lamplighter", "role": "story", "pos": Vector3(3.2, 0, 7.8),
+		"dialogue": "An Ember Slime came in with the shipment. It's still by the east side of the plaza. Drive it off before it burns the last tin of oil, then tell the Guide we have one tin left.",
+	})
 
 	# Portal back to Singapore (Marina Bay)
 	var p_sg := WarpPortal.new()
@@ -1421,6 +1425,7 @@ static func _build_manila(root: Node3D, grid: AStarGrid2D, portals: Array, npcs:
 	root.add_child(p_sg)
 	portals.append(p_sg)
 
+	spawns.append({"id": "drops", "pos": Vector3(6.0, 0, 11.0)})
 	# Outer Plaza Patrol Monsters (Lv 15-32)
 	for pos in [Vector3(-9.5, 0, -13.5), Vector3(9.5, 0, -13.5)]:
 		spawns.append({"id": "wolf", "pos": pos})
