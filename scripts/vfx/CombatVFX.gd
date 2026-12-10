@@ -17,9 +17,16 @@ static func spawn_burst(parent: Node3D, pos: Vector3, color: Color, radius: floa
 	p.initial_velocity_min = radius * 1.4
 	p.initial_velocity_max = radius * 3.0
 	p.gravity = Vector3(0, -4.5, 0)
-	var sp := SphereMesh.new()
-	sp.radius = 0.14
-	sp.height = 0.28
+	p.particle_flag_align_y = true
+	p.scale_amount_min = 0.4
+	p.scale_amount_max = 1.15
+	var taper := Curve.new()
+	taper.add_point(Vector2(0.0, 1.0))
+	taper.add_point(Vector2(0.4, 0.62))
+	taper.add_point(Vector2(1.0, 0.05))
+	p.scale_amount_curve = taper
+	var sp := PrismMesh.new()
+	sp.size = Vector3(0.085, 0.31, 0.085)
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
 	mat.emission_enabled = true
@@ -32,8 +39,8 @@ static func spawn_burst(parent: Node3D, pos: Vector3, color: Color, radius: floa
 
 	var light := OmniLight3D.new()
 	light.light_color = color
-	light.light_energy = 4.0
-	light.omni_range = radius * 5.0
+	light.light_energy = 3.2
+	light.omni_range = radius * 3.8
 	holder.add_child(light)
 
 	var tw := holder.create_tween()
@@ -85,13 +92,31 @@ static func spawn_shockwave(parent: Node3D, center: Vector3, color: Color, max_r
 	rmat.set_shader_parameter("rune_color", color)
 	rmat.set_shader_parameter("spin_speed", 3.5)
 	ring.material_override = rmat
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(ring)
 
 	spawn_burst(parent, center, color, max_radius * 0.7, 36, 0.8)
 
+	var front := MeshInstance3D.new()
+	front.mesh = q
+	front.position = ring.position + Vector3(0, 0.015, 0)
+	front.rotation = ring.rotation
+	front.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var front_mat := ShaderMaterial.new()
+	front_mat.shader = preload("res://shaders/spell_front.gdshader")
+	front_mat.set_shader_parameter("effect_color", color)
+	front.material_override = front_mat
+	parent.add_child(front)
+
 	var tw := ring.create_tween()
 	tw.tween_property(ring, "scale", Vector3(max_radius * 2.2, max_radius * 2.2, 1.0), 0.45).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_OUT)
 	tw.tween_callback(ring.queue_free)
+	var wave := front.create_tween().set_parallel()
+	wave.tween_property(front, "scale", Vector3(max_radius * 2.6, max_radius * 2.6, 1.0), 0.55).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	wave.tween_method(func(progress: float) -> void:
+		front_mat.set_shader_parameter("progress", progress)
+	, 0.0, 1.0, 0.55)
+	wave.chain().tween_callback(front.queue_free)
 
 
 static func spawn_level_up(parent: Node3D, pos: Vector3, is_job: bool) -> void:
@@ -130,7 +155,6 @@ static func spawn_slash_ribbon(parent: Node3D, origin: Vector3, forward_dir: Vec
 		st.add_vertex(Vector3(sin(a) * r1, 0.0, cos(a) * r1))
 		st.set_uv(Vector2(t, 1.0))
 		st.add_vertex(Vector3(sin(a) * r_outer, 0.08 * taper, cos(a) * r_outer))
-	st.generate_normals()
 
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()

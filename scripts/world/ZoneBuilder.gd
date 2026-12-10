@@ -3,6 +3,7 @@ extends Node
 
 const GRID_HALF := 28  # 56x56 cell grid (-28..+28)
 const CELL_SIZE := 1.0
+const CLIMATE_SURFACES := ["sand_ripples", "snowpack", "basalt"]
 
 
 static func make_pbr_mat(tex_name: String, uv_scale: float = 12.0, tint: Color = Color.WHITE) -> StandardMaterial3D:
@@ -37,13 +38,13 @@ static func build_zone(zone_id: String, root: Node3D) -> Dictionary:
 	var env_node := WorldEnvironment.new()
 	var env := Environment.new()
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 0.94
+	env.tonemap_exposure = 0.82
 	env.tonemap_white = 6.0
 
 	# Screen-Space Ambient Occlusion (grounds buildings, fountain, trees & props)
 	env.ssao_enabled = true
 	env.ssao_radius = 1.6
-	env.ssao_intensity = 1.65
+	env.ssao_intensity = 1.42
 	env.ssao_power = 1.5
 	env.ssao_detail = 0.6
 	env.ssao_horizon = 0.08
@@ -71,17 +72,17 @@ static func build_zone(zone_id: String, root: Node3D) -> Dictionary:
 	# HDR Filmic Bloom
 	env.glow_enabled = true
 	env.glow_normalized = true
-	env.glow_intensity = 0.55
-	env.glow_strength = 0.95
-	env.glow_bloom = 0.16
-	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
-	env.glow_hdr_threshold = 1.15
+	env.glow_intensity = 0.34
+	env.glow_strength = 0.88
+	env.glow_bloom = 0.02
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+	env.glow_hdr_threshold = 1.34
 
 	# Subtle painterly color grading
 	env.adjustment_enabled = true
 	env.adjustment_brightness = 1.02
-	env.adjustment_contrast = 1.07
-	env.adjustment_saturation = 1.12
+	env.adjustment_contrast = 1.04
+	env.adjustment_saturation = 1.06
 
 	# Atmospheric depth + Volumetric Fog
 	env.fog_enabled = true
@@ -93,7 +94,8 @@ static func build_zone(zone_id: String, root: Node3D) -> Dictionary:
 
 	var sun := DirectionalLight3D.new()
 	sun.shadow_enabled = true
-	sun.shadow_blur = 1.4
+	sun.shadow_blur = 1.15
+	sun.light_angular_distance = 0.9
 	sun.shadow_bias = 0.03
 	sun.shadow_normal_bias = 1.4
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
@@ -101,22 +103,22 @@ static func build_zone(zone_id: String, root: Node3D) -> Dictionary:
 	root.add_child(sun)
 
 	var sky := Sky.new()
-	var pano_mat := PanoramaSkyMaterial.new()
-	sky.sky_material = pano_mat
+	var sky_material := ShaderMaterial.new()
+	sky_material.shader = preload("res://shaders/layered_sky.gdshader")
+	sky.sky_material = sky_material
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 
 	match zone_id:
 		"town":
-			pano_mat.panorama = load("res://assets/hdris/town_sky.hdr")
-			pano_mat.energy_multiplier = 1.02
+			_set_sky_palette(sky_material, Color("#dbb39b"), Color("#477aa1"), Color("#ffe4cc"))
 			env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-			env.ambient_light_sky_contribution = 0.70
+			env.ambient_light_sky_contribution = 0.55
 			env.ambient_light_color = Color(0.56, 0.66, 0.88)
 			env.ambient_light_energy = 0.52
 			env.fog_light_color = Color(0.92, 0.78, 0.68)
 			env.fog_density = 0.0014
-			env.volumetric_fog_density = 0.0032
+			env.volumetric_fog_density = 0.0050
 			env.volumetric_fog_albedo = Color(1.0, 0.88, 0.74)
 			env.volumetric_fog_anisotropy = 0.68
 			sun.light_color = Color(1.0, 0.82, 0.58)
@@ -124,8 +126,7 @@ static func build_zone(zone_id: String, root: Node3D) -> Dictionary:
 			sun.rotation_degrees = Vector3(-18, 42, 0)
 			_build_town(root, grid, portals, npcs)
 		"manila":
-			pano_mat.panorama = load("res://assets/hdris/meadow_sky.hdr")
-			pano_mat.energy_multiplier = 1.15
+			_set_sky_palette(sky_material, Color("#e6c39e"), Color("#5b91b4"), Color("#fff0d7"))
 			env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 			env.ambient_light_sky_contribution = 0.74
 			env.ambient_light_color = Color(0.76, 0.78, 0.86)
@@ -140,15 +141,14 @@ static func build_zone(zone_id: String, root: Node3D) -> Dictionary:
 			sun.rotation_degrees = Vector3(-38, 32, 0)
 			_build_manila(root, grid, portals, npcs, spawns)
 		"meadow":
-			pano_mat.panorama = load("res://assets/hdris/meadow_sky.hdr")
-			pano_mat.energy_multiplier = 1.08
+			_set_sky_palette(sky_material, Color("#c2cbb1"), Color("#3f87ac"), Color("#edf8e8"))
 			env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 			env.ambient_light_sky_contribution = 0.74
 			env.ambient_light_color = Color(0.52, 0.66, 0.70)
 			env.ambient_light_energy = 0.48
 			env.fog_light_color = Color(0.78, 0.90, 0.86)
 			env.fog_density = 0.0030
-			env.volumetric_fog_density = 0.0065
+			env.volumetric_fog_density = 0.0105
 			env.volumetric_fog_albedo = Color(0.95, 0.99, 0.94)
 			env.volumetric_fog_anisotropy = 0.62
 			sun.light_color = Color(1.0, 0.95, 0.82)
@@ -156,8 +156,7 @@ static func build_zone(zone_id: String, root: Node3D) -> Dictionary:
 			sun.rotation_degrees = Vector3(-42, 42, 0)
 			_build_meadow(root, grid, portals, spawns)
 		"woods":
-			pano_mat.panorama = load("res://assets/hdris/woods_sky.hdr")
-			pano_mat.energy_multiplier = 0.72
+			_set_sky_palette(sky_material, Color("#7eaa90"), Color("#203b52"), Color("#acc7a9"))
 			env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 			env.ambient_light_sky_contribution = 0.62
 			env.ambient_light_color = Color(0.36, 0.52, 0.44)
@@ -189,8 +188,7 @@ static func build_zone(zone_id: String, root: Node3D) -> Dictionary:
 			sun.rotation_degrees = Vector3(-62, 20, 0)
 			_build_crypt(root, grid, portals, spawns)
 		"desert":
-			pano_mat.panorama = load("res://assets/hdris/meadow_sky.hdr")
-			pano_mat.energy_multiplier = 1.22
+			_set_sky_palette(sky_material, Color("#edba88"), Color("#6087ac"), Color("#f9e1bd"))
 			env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 			env.ambient_light_sky_contribution = 0.72
 			env.ambient_light_color = Color(0.88, 0.72, 0.48)
@@ -205,15 +203,14 @@ static func build_zone(zone_id: String, root: Node3D) -> Dictionary:
 			sun.rotation_degrees = Vector3(-38, 52, 0)
 			_build_desert(root, grid, portals, spawns)
 		"glacier":
-			pano_mat.panorama = load("res://assets/hdris/town_sky.hdr")
-			pano_mat.energy_multiplier = 1.02
+			_set_sky_palette(sky_material, Color("#b1c8e1"), Color("#3a608e"), Color("#f2faff"))
 			env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 			env.ambient_light_sky_contribution = 0.78
 			env.ambient_light_color = Color(0.62, 0.82, 1.0)
 			env.ambient_light_energy = 0.62
 			env.fog_light_color = Color(0.76, 0.90, 1.0)
 			env.fog_density = 0.0055
-			env.volumetric_fog_density = 0.012
+			env.volumetric_fog_density = 0.020
 			env.volumetric_fog_albedo = Color(0.82, 0.94, 1.0)
 			env.volumetric_fog_anisotropy = 0.60
 			sun.light_color = Color(0.84, 0.94, 1.0)
@@ -255,6 +252,18 @@ static func build_zone(zone_id: String, root: Node3D) -> Dictionary:
 	return {"grid": grid, "portals": portals, "npcs": npcs, "spawns": spawns}
 
 
+static func _set_sky_palette(material: ShaderMaterial, horizon: Color, zenith: Color, cloud: Color) -> void:
+	material.set_shader_parameter("horizon", horizon)
+	material.set_shader_parameter("zenith", zenith)
+	material.set_shader_parameter("cloud_color", cloud)
+
+
+static func _terrain_texture(surface: String, map_name: String, channel: int) -> Texture2D:
+	if surface in CLIMATE_SURFACES:
+		return SurfaceDetail.terrain_map(surface, channel)
+	return load("res://assets/textures/%s_%s.png" % [surface, map_name])
+
+
 static func _add_ground(
 	root: Node3D,
 	tex_a: String,
@@ -277,12 +286,11 @@ static func _add_ground(
 
 	var smat := ShaderMaterial.new()
 	smat.shader = load("res://shaders/terrain_blend.gdshader")
-	smat.set_shader_parameter("albedo_a", load("res://assets/textures/%s_albedo.png" % tex_a))
-	smat.set_shader_parameter("normal_a", load("res://assets/textures/%s_normal.png" % tex_a))
-	smat.set_shader_parameter("roughness_a", load("res://assets/textures/%s_roughness.png" % tex_a))
-	smat.set_shader_parameter("albedo_b", load("res://assets/textures/%s_albedo.png" % tex_b))
-	smat.set_shader_parameter("normal_b", load("res://assets/textures/%s_normal.png" % tex_b))
-	smat.set_shader_parameter("roughness_b", load("res://assets/textures/%s_roughness.png" % tex_b))
+	var channels := ["albedo", "normal", "roughness"]
+	for channel in range(channels.size()):
+		var map_name: String = channels[channel]
+		smat.set_shader_parameter(map_name + "_a", _terrain_texture(tex_a, map_name, channel))
+		smat.set_shader_parameter(map_name + "_b", _terrain_texture(tex_b, map_name, channel))
 	smat.set_shader_parameter("tint_a", tint_a)
 	smat.set_shader_parameter("tint_b", tint_b)
 	smat.set_shader_parameter("uv_scale_a", uv)
@@ -674,8 +682,8 @@ static func _build_town(root: Node3D, grid: AStarGrid2D, portals: Array, npcs: A
 	granite_mat.albedo_color = Color(0.74, 0.75, 0.77)
 	granite_mat.roughness = 0.42
 	granite_mat.metallic = 0.08
-	var teak_mat := StandardMaterial3D.new()
-	teak_mat.albedo_color = Color(0.56, 0.36, 0.21)
+	var teak_mat := make_pbr_mat("wood_planks", 3.0, Color(0.80, 0.68, 0.56))
+	teak_mat.uv1_scale = Vector3(8.0, 2.0, 1.0)
 	teak_mat.roughness = 0.58
 	var concrete_mat := StandardMaterial3D.new()
 	concrete_mat.albedo_color = Color(0.86, 0.87, 0.88)
@@ -1265,30 +1273,31 @@ static func _add_bahay_na_bato(root: Node3D, grid: AStarGrid2D, pos: Vector3, ro
 	root.add_child(hroot)
 
 	var stone_mat := make_pbr_mat("cobble", 3.0, Color(0.56, 0.54, 0.50))
-	var upper_mat := StandardMaterial3D.new()
-	upper_mat.albedo_color = wall_col
-	upper_mat.roughness = 0.65
-	var wood_mat := StandardMaterial3D.new()
-	wood_mat.albedo_color = Color(0.26, 0.16, 0.10)
-	wood_mat.roughness = 0.68
-	var tile_mat := StandardMaterial3D.new()
-	tile_mat.albedo_color = Color(0.62, 0.26, 0.16)
-	tile_mat.roughness = 0.62
-	var capiz_mat := _glow_mat(Color(1.0, 0.92, 0.72), 1.1)
+	var upper_mat := make_pbr_mat("stucco_wall", 1.5, wall_col)
+	var wood_mat := make_pbr_mat("wood_planks", 1.3, Color("#846b54"))
+	var tile_mat := make_pbr_mat("roof_tile", 3.7, Color("#f5b78a"))
+	var capiz_mat := _glow_mat(Color("#ffdead"), 0.36)
 
 	# Ground floor thick adobe stone base + arched wooden carriage doorway
 	_box(hroot, Vector3(5.6, 3.0, 4.6), Vector3(0, 1.5, 0), stone_mat)
 	_box(hroot, Vector3(1.5, 2.2, 0.25), Vector3(0, 1.1, 2.28), wood_mat)
 	# Overhanging second-floor volada gallery
 	_box(hroot, Vector3(6.2, 2.9, 5.2), Vector3(0, 4.45, 0.15), upper_mat)
+	_box(hroot, Vector3(6.55, 0.18, 5.6), Vector3(0, 5.92, 0.15), wood_mat)
+	_box(hroot, Vector3(6.5, 0.16, 0.28), Vector3(0, 3.86, 2.82), wood_mat)
+	for x in [-2.8, -1.0, 1.0, 2.8]:
+		var bracket := _box(hroot, Vector3(0.22, 0.83, 0.24), Vector3(x, 2.89, 2.55), wood_mat)
+		bracket.rotation_degrees.x = 35.0
 	# Horizontal dark hardwood molding + ventanillas + glowing capiz-shell sliding windows
 	_box(hroot, Vector3(6.3, 0.18, 5.3), Vector3(0, 3.02, 0.15), wood_mat)
 	for wx in [-1.85, 0.0, 1.85]:
 		_box(hroot, Vector3(1.15, 1.45, 0.14), Vector3(wx, 4.65, 2.75), capiz_mat)
-		_box(hroot, Vector3(1.25, 0.10, 0.18), Vector3(wx, 4.65, 2.78), wood_mat)
-		_box(hroot, Vector3(0.09, 1.48, 0.18), Vector3(wx, 4.65, 2.78), wood_mat)
-		# Ventanilla wooden balustrade beneath each capiz window
-		_box(hroot, Vector3(1.15, 0.55, 0.12), Vector3(wx, 3.55, 2.76), wood_mat)
+		for row in range(5):
+			_box(hroot, Vector3(1.24, 0.038, 0.14), Vector3(wx, 3.93 + row * 0.36, 2.84), wood_mat)
+		for col in range(5):
+			_box(hroot, Vector3(0.035, 1.48, 0.14), Vector3(wx - 0.58 + col * 0.29, 4.65, 2.84), wood_mat)
+		for slat in range(6):
+			_box(hroot, Vector3(0.055, 0.48, 0.15), Vector3(wx - 0.51 + slat * 0.204, 3.55, 2.79), wood_mat)
 	# Pitched Spanish terracotta clay-tile roof
 	var roof := MeshInstance3D.new()
 	var rfm := CylinderMesh.new()
@@ -1303,6 +1312,22 @@ static func _add_bahay_na_bato(root: Node3D, grid: AStarGrid2D, pos: Vector3, ro
 	hroot.add_child(roof)
 
 	_block_rect(grid, pos, Vector2(3.4, 3.2))
+
+
+static func _add_masonry_arch(root: Node3D, spring: Vector3, radius: float, width: float, depth: float, stone: Material, trim: Material) -> void:
+	const SEGMENTS := 13
+	for i in range(SEGMENTS):
+		var angle := (float(i) + 0.5) * PI / SEGMENTS
+		var key := i * 2 == SEGMENTS - 1
+		var radial := Vector3(cos(angle), sin(angle), 0.0)
+		var block := _box(root, Vector3(width * (1.34 if key else 1.0), radius * PI / SEGMENTS * 0.96, depth),
+			spring + radial * radius, trim if key else stone)
+		block.rotation.z = angle
+	for side in [-1.0, 1.0]:
+		var foot := Vector3(side * radius, 0.0, 0.0)
+		_box(root, Vector3(width, spring.y, depth), spring * Vector3(1, 0.5, 1) + foot, stone)
+		_box(root, Vector3(width * 1.35, 0.19, depth + 0.12), spring + foot, trim)
+		_box(root, Vector3(width * 1.45, 0.35, depth + 0.15), Vector3(spring.x, 0.19, spring.z) + foot, trim)
 
 
 static func _build_manila(root: Node3D, grid: AStarGrid2D, portals: Array, npcs: Array, spawns: Array) -> void:
@@ -1341,24 +1366,15 @@ static func _build_manila(root: Node3D, grid: AStarGrid2D, portals: Array, npcs:
 	_box(root, Vector3(18.2, 0.48, 5.6), mc + Vector3(0, 6.55, 0.15), adobe_dark)
 	for ci in range(-8, 9):
 		_box(root, Vector3(0.32, 0.55, 0.42), mc + Vector3(float(ci) * 1.0, 6.1, 2.75), adobe_dark)
-	# 3 Grand Nested Semi-Circular Romanesque Archways (Tall Center Arch + 2 Side Arches)
-	for arch in [[0.0, 2.35, 3.8], [-5.4, 1.65, 2.8], [5.4, 1.65, 2.8]]:
+	for arch in [[0.0, 2.1, 2.8], [-5.4, 1.45, 2.15], [5.4, 1.45, 2.15]]:
 		var ax: float = arch[0]
 		var ar: float = arch[1]
 		var ah: float = arch[2]
-		_box(root, Vector3(ar * 1.45, ah * 0.78, 0.35), mc + Vector3(ax, ah * 0.39, 2.55), dark_door)
-		# Concentric recessed Romanesque stone arch rings
-		for ring_i in range(3):
-			var rr := ar + float(ring_i) * 0.24
-			var arch_ring := MeshInstance3D.new()
-			var arm := TorusMesh.new()
-			arm.inner_radius = rr - 0.14
-			arm.outer_radius = rr
-			arch_ring.mesh = arm
-			arch_ring.position = mc + Vector3(ax, ah * 0.65, 2.66 + float(ring_i) * 0.04)
-			arch_ring.rotation_degrees.x = 90.0
-			arch_ring.material_override = adobe_dark if (ring_i % 2 == 0) else adobe_mat
-			root.add_child(arch_ring)
+		_box(root, Vector3(ar * 1.86, ah, 0.08), mc + Vector3(ax, ah * 0.5, 2.65), dark_door)
+		var tympanum := _cyl(root, ar * 0.93, ar * 0.93, 0.07, mc + Vector3(ax, ah, 2.65), dark_door)
+		tympanum.rotation_degrees.x = 90.0
+		_add_masonry_arch(root, mc + Vector3(ax, ah, 2.78), ar, 0.32, 0.28, adobe_mat, adobe_dark)
+		_add_masonry_arch(root, mc + Vector3(ax, ah, 2.71), ar + 0.35, 0.31, 0.21, adobe_dark, adobe_mat)
 	# 4 Tall White Marble Saint Statues standing on stone piers across the lower facade!
 	for sx in [-7.8, -3.1, 3.1, 7.8]:
 		_box(root, Vector3(0.75, 2.5, 0.55), mc + Vector3(sx, 1.25, 2.75), adobe_dark)
@@ -1367,7 +1383,16 @@ static func _build_manila(root: Node3D, grid: AStarGrid2D, portals: Array, npcs:
 	# Central Upper Tier with Iconic Circular Rose Window, 2 Upper White Statues & Crown Cross!
 	_box(root, Vector3(8.6, 3.6, 4.4), mc + Vector3(0, 8.5, -0.1), adobe_mat)
 	_box(root, Vector3(9.0, 0.38, 4.7), mc + Vector3(0, 10.35, 0.0), adobe_dark)
-	_box(root, Vector3(4.6, 0.95, 3.8), mc + Vector3(0, 10.9, -0.1), adobe_mat)
+	var pediment := MeshInstance3D.new()
+	var gable := PrismMesh.new()
+	gable.size = Vector3(8.4, 1.5, 3.8)
+	pediment.mesh = gable
+	pediment.position = mc + Vector3(0, 11.18, -0.12)
+	pediment.material_override = adobe_mat
+	root.add_child(pediment)
+	for side in [-1.0, 1.0]:
+		var coping := _box(root, Vector3(4.55, 0.22, 4.14), mc + Vector3(side * 2.1, 11.25, -0.12), adobe_dark)
+		coping.rotation_degrees.z = side * -19.5
 	# Glowing circular Rose Window + stone frame
 	var rose_frame := MeshInstance3D.new()
 	var rfm := TorusMesh.new()
@@ -1380,6 +1405,12 @@ static func _build_manila(root: Node3D, grid: AStarGrid2D, portals: Array, npcs:
 	root.add_child(rose_frame)
 	var rose_glass := _cyl(root, 0.95, 0.95, 0.14, mc + Vector3(0, 8.2, 2.18), rose_glow)
 	rose_glass.rotation_degrees.x = 90.0
+	for spoke in range(8):
+		var angle := float(spoke) * TAU / 8.0
+		var radial := Vector3(cos(angle), sin(angle), 0.0)
+		var tracery := _box(root, Vector3(0.87, 0.055, 0.07), mc + Vector3(0, 8.2, 2.29) + radial * 0.48, adobe_dark)
+		tracery.rotation.z = angle
+	_sphere(root, 0.16, 0.32, mc + Vector3(0, 8.2, 2.26), adobe_dark)
 	# 2 Upper White Marble Statues flanking the Rose Window
 	for usx in [-3.4, 3.4]:
 		_cyl(root, 0.22, 0.28, 1.45, mc + Vector3(usx, 7.55, 2.25), statue_white)
@@ -1709,7 +1740,7 @@ static func _build_crypt(root: Node3D, grid: AStarGrid2D, portals: Array, spawns
 
 static func _build_desert(root: Node3D, grid: AStarGrid2D, portals: Array, spawns: Array) -> void:
 	# Golden Sunscorch Dunes & Sandstone
-	_add_ground(root, "dirt", 84.0, 20.0, Color(1.0, 0.84, 0.56), "cobble", Color(0.86, 0.64, 0.38), 0.34, 0.08, 8.0)
+	_add_ground(root, "sand_ripples", 84.0, 16.0, Color.WHITE, "dirt", Color(0.89, 0.72, 0.50), 0.53, 0.0, 8.0)
 
 	# Sparkling Desert Oasis Pool
 	var oasis := MeshInstance3D.new()
@@ -1764,7 +1795,7 @@ static func _build_desert(root: Node3D, grid: AStarGrid2D, portals: Array, spawn
 
 static func _build_glacier(root: Node3D, grid: AStarGrid2D, portals: Array, spawns: Array) -> void:
 	# Snow & Glacial Ice Terrain
-	_add_ground(root, "grass", 84.0, 20.0, Color(0.84, 0.93, 1.0), "crypt_stone", Color(0.58, 0.80, 0.98), 0.36, 0.55, 8.5)
+	_add_ground(root, "snowpack", 84.0, 17.0, Color.WHITE, "crypt_stone", Color(0.66, 0.82, 0.96), 0.45, 0.44, 8.5)
 
 	# Sculpted Translucent Ice Crystal Spires
 	var ice_mat := StandardMaterial3D.new()
@@ -1842,7 +1873,7 @@ static func _build_glacier(root: Node3D, grid: AStarGrid2D, portals: Array, spaw
 
 static func _build_volcano(root: Node3D, grid: AStarGrid2D, portals: Array, spawns: Array) -> void:
 	# Charred Volcanic Basalt & Ember Cracks
-	_add_ground(root, "crypt_stone", 80.0, 18.0, Color(0.32, 0.24, 0.22), "dirt", Color(0.82, 0.26, 0.08), 0.26, 0.22, 7.5)
+	_add_ground(root, "basalt", 80.0, 14.0, Color.WHITE, "dirt", Color(0.40, 0.23, 0.17), 0.39, 0.08, 7.5)
 
 	# Glowing Molten Lava Channels flanking the Caldera
 	var lava_mat := StandardMaterial3D.new()
